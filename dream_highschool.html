@@ -72,6 +72,15 @@
   <script>
     const STORAGE_KEY = "hs_career_platform_state_v2";
     const LIKED_DREAM_KEY = "hs_dream_liked_v5";
+    const RUNTIME_CFG_STORAGE_KEY = "hs_runtime_cfg_v1";
+    function loadRuntimeConfig() {
+      try {
+        const raw = window.localStorage.getItem(RUNTIME_CFG_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
     const ADMIN_UID = (loadRuntimeConfig().adminUid || "");
     const CLASSES = ["1반", "2반", "3반", "4반", "5반", "6반"];
 
