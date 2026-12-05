@@ -162,15 +162,11 @@
     function formatNameOnly(raw) {
       const s = String(raw || "").trim();
       if (!s) return "";
-      return s
-        .split(",")
-        .map(part => part.trim().replace(/^\[+|\]+$/g, "").replace(/^\d+\s*번\s*/, "").replace(/^\[+|\]+$/g, "").trim())
-        .filter(Boolean)
-        .join(", ");
+      return s.replace(/^\d+\s*번\s*/, "").trim() || s;
     }
 
-    function renderBlueMemberName(raw) {
-      const cleaned = formatNameOnly(raw);
+function renderBlueMemberName(raw) {
+      const cleaned = formatNameOnly(raw).replace(/^\[+|\]+$/g, "").trim();
       return `<span style="color:#2563eb;font-weight:700">${escapeHtml(cleaned)}</span>`;
     }
 
@@ -981,7 +977,7 @@ function parseLeaderStepFromRoom(room) {
         <div class="card-soft" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px">
           <div>
             <strong>탐구 완료 상태:</strong>
-            ${isCompleted ? `<span class="pill pill-mint">${renderBlueMemberName(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
+            ${isCompleted ? `<span class="pill pill-mint">${escapeHtml(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1745,6 +1741,11 @@ function parseLeaderStepFromRoom(room) {
       }
     }
 
+    // 즉시 1단계 화면부터 렌더한 뒤 백그라운드에서 DB 동기화
+    currentStep = 1;
+    renderStepBar();
+    renderCurrentStep();
+
     let syncInFlight = false;
     let lastFormInteractionAt = 0;
 
@@ -1800,21 +1801,10 @@ function parseLeaderStepFromRoom(room) {
       if (!document.hidden && !isUserEditingForm()) fastSyncTick();
     });
 
-    try {
-      currentStep = 1;
-      renderStepBar();
-      renderCurrentStep();
-    } catch (e) {
-      const st = document.getElementById("stepStage");
-      if (st) st.innerHTML = renderStep1();
-    }
-
     (async function boot() {
-      try {
-        await checkSupabaseConnection();
-        await refreshAllData();
-        if (!isUserEditingForm()) renderCurrentStep();
-      } catch (e) {}
+      await checkSupabaseConnection();
+      await refreshAllData();
+      renderCurrentStep();
       pollTimer = setInterval(fastSyncTick, 2000);
     })();
   </script>
