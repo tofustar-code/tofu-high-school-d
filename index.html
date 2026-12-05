@@ -4161,17 +4161,36 @@ ${currentClass} ${currentGroup}이 조사한 '${school}' 인포그래픽 포스�
     }
 
     function loadReportFormFromState() {
-      const key = `${currentClass}_${currentGroup}`;
-      const data = appState.groups[key] || {};
-      document.getElementById("reportSchoolName").value = data.schoolName || "";
-      document.getElementById("reportSchoolType").value = data.schoolType || "일반고";
-      document.getElementById("reportDepartments").value = data.departments || "";
-      document.getElementById("reportSummary").value = data.summary || "";
-      document.getElementById("reportKeywords").value = data.keywords || "";
-      currentReportStatus = data.status || "대기";
-      document.getElementById("reportUpdatedTime").textContent = data.updatedAt ? `최근 저장: ${data.updatedAt}` : "아직 저장된 기록이 없습니다.";
-      renderStatusButtons();
-    }
+  const key = `${currentClass}_${currentGroup}`;
+  const data = appState.groups[key] || {};
+
+  const schoolNameEl = document.getElementById("reportSchoolName");
+  const schoolTypeEl = document.getElementById("reportSchoolType");
+  const departmentsEl = document.getElementById("reportDepartments");
+  const summaryEl = document.getElementById("reportSummary");
+  const keywordsEl = document.getElementById("reportKeywords");
+  const updatedTimeEl = document.getElementById("reportUpdatedTime");
+
+  if (schoolNameEl) schoolNameEl.value = data.schoolName || "";
+  if (schoolTypeEl) schoolTypeEl.value = data.schoolType || "일반고";
+  if (departmentsEl) departmentsEl.value = data.departments || "";
+  if (summaryEl) summaryEl.value = data.summary || "";
+  if (keywordsEl) {
+    keywordsEl.value = Array.isArray(data.keywords)
+      ? data.keywords.join(", ")
+      : (data.keywords || "");
+  }
+
+  currentReportStatus = data.status || "대기";
+
+  if (updatedTimeEl) {
+    updatedTimeEl.textContent = data.updatedAt
+      ? `최근 저장: ${data.updatedAt}`
+      : "아직 저장된 기록이 없습니다.";
+  }
+
+  renderStatusButtons();
+}
 
     function setReportStatus(status) {
       currentReportStatus = status;
