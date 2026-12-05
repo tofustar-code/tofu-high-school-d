@@ -39,14 +39,95 @@ class SupabaseClient {
     } catch (e) {}
   }
 
-  getHeaders(extra = {}) {
-    const token = this.accessToken || this.anonKey;
+  isJwtExpiredOrNearExpiry(jwt) {
+    if (!jwt || typeof jwt !== "string" || !jwt.includes(".")) return false;
+    try {
+      const parts = jwt.split(".");
+      if (parts.length !== 3) return false;
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const jsonStr = decodeURIComponent(escape(atob(b64)));
+      const payload = JSON.parse(jsonStr);
+      if (!payload.exp) return false;
+      const nowSec = Math.floor(Date.now() / 1000);
+      return payload.exp <= nowSec + 30;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async refreshAccessTokenIfNeeded() {
+    if (!this.accessToken) return;
+    if (!this.isJwtExpiredOrNearExpiry(this.accessToken)) return;
+    try {
+      const raw = localStorage.getItem("dubu_sb_auth_v1");
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.refresh_token) {
+        const res = await fetch(`${this.url}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { "apikey": this.anonKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: parsed.refresh_token })
+        });
+        if (res.ok) {
+          const refreshed = await res.json();
+          if (refreshed.access_token) {
+            this.accessToken = refreshed.access_token;
+            if (refreshed.user) this.user = refreshed.user;
+            localStorage.setItem("dubu_sb_auth_v1", JSON.stringify(refreshed));
+            return;
+          }
+        }
+      }
+    } catch (e) {}
+    // 갱신 불가 시 만료된 사용자 토큰을 비우고 anonKey로 전환
+    this.accessToken = null;
+    if (!this.localAdminMode) {
+      this.user = null;
+      localStorage.removeItem("dubu_sb_auth_v1");
+    }
+  }
+
+  getHeaders(extra = {}, forceAnon = false) {
+    const useUserToken = !forceAnon && this.accessToken && !this.isJwtExpiredOrNearExpiry(this.accessToken);
+    const token = useUserToken ? this.accessToken : this.anonKey;
     return {
       "apikey": this.anonKey,
       "Authorization": `Bearer ${token}`,
       "Content-Type": "application/json",
       ...extra
     };
+  }
+
+  async requestWithJwtRecovery(method, path, extraHeaders = {}, body = undefined) {
+    await this.refreshAccessTokenIfNeeded();
+    const opts = {
+      method,
+      headers: this.getHeaders(extraHeaders, false)
+    };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+
+    let res = await fetch(`${this.url}${path}`, opts);
+    if (!res.ok) {
+      const txt = await res.text();
+      if (/PGRST303|JWT expired/i.test(txt) && this.accessToken) {
+        // 만료된 사용자 JWT를 제거하고 anon 키로 재시도
+        this.accessToken = null;
+        if (!this.localAdminMode) {
+          this.user = null;
+          localStorage.removeItem("dubu_sb_auth_v1");
+        }
+        const retryOpts = {
+          method,
+          headers: this.getHeaders(extraHeaders, true)
+        };
+        if (body !== undefined) retryOpts.body = JSON.stringify(body);
+        res = await fetch(`${this.url}${path}`, retryOpts);
+        if (res.ok) return res;
+        const retryTxt = await res.text();
+        throw new Error(retryTxt);
+      }
+      throw new Error(txt);
+    }
+    return res;
   }
 
   async signInWithPassword(email, password) {
@@ -89,76 +170,54 @@ class SupabaseClient {
 
   async select(table, queryString = "") {
     const q = queryString ? (queryString.startsWith("?") ? queryString : `?${queryString}`) : "";
-    const res = await fetch(`${this.url}/rest/v1/${table}${q}`, {
-      method: "GET",
-      headers: this.getHeaders()
-    });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`[${table} 조회 오류] ${txt}`);
+    try {
+      const res = await this.requestWithJwtRecovery("GET", `/rest/v1/${table}${q}`);
+      return await res.json();
+    } catch (e) {
+      throw new Error(`[${table} 조회 오류] ${e.message}`);
     }
-    return await res.json();
   }
 
   async insert(table, payload, returning = true) {
-    const headers = this.getHeaders({
-      "Prefer": returning ? "return=representation" : "return=minimal"
-    });
-    const res = await fetch(`${this.url}/rest/v1/${table}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`[${table} 저장 오류] ${txt}`);
+    const extra = { "Prefer": returning ? "return=representation" : "return=minimal" };
+    try {
+      const res = await this.requestWithJwtRecovery("POST", `/rest/v1/${table}`, extra, payload);
+      return returning ? await res.json() : true;
+    } catch (e) {
+      throw new Error(`[${table} 저장 오류] ${e.message}`);
     }
-    return returning ? await res.json() : true;
   }
 
   async upsert(table, payload, onConflict = "") {
     const conflictParam = onConflict ? `?on_conflict=${encodeURIComponent(onConflict)}` : "";
-    const headers = this.getHeaders({
-      "Prefer": "resolution=merge-duplicates,return=representation"
-    });
-    const res = await fetch(`${this.url}/rest/v1/${table}${conflictParam}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`[${table} 갱신 오류] ${txt}`);
+    const extra = { "Prefer": "resolution=merge-duplicates,return=representation" };
+    try {
+      const res = await this.requestWithJwtRecovery("POST", `/rest/v1/${table}${conflictParam}`, extra, payload);
+      return await res.json();
+    } catch (e) {
+      throw new Error(`[${table} 갱신 오류] ${e.message}`);
     }
-    return await res.json();
   }
 
   async update(table, filterQuery, payload) {
     const q = filterQuery.startsWith("?") ? filterQuery : `?${filterQuery}`;
-    const headers = this.getHeaders({ "Prefer": "return=representation" });
-    const res = await fetch(`${this.url}/rest/v1/${table}${q}`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`[${table} 수정 오류] ${txt}`);
+    const extra = { "Prefer": "return=representation" };
+    try {
+      const res = await this.requestWithJwtRecovery("PATCH", `/rest/v1/${table}${q}`, extra, payload);
+      return await res.json();
+    } catch (e) {
+      throw new Error(`[${table} 수정 오류] ${e.message}`);
     }
-    return await res.json();
   }
 
   async delete(table, filterQuery) {
     const q = filterQuery.startsWith("?") ? filterQuery : `?${filterQuery}`;
-    const res = await fetch(`${this.url}/rest/v1/${table}${q}`, {
-      method: "DELETE",
-      headers: this.getHeaders()
-    });
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`[${table} 삭제 오류] ${txt}`);
+    try {
+      await this.requestWithJwtRecovery("DELETE", `/rest/v1/${table}${q}`);
+      return true;
+    } catch (e) {
+      throw new Error(`[${table} 삭제 오류] ${e.message}`);
     }
-    return true;
   }
 }
 
