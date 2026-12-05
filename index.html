@@ -256,6 +256,72 @@
       else stage.innerHTML = renderStep1();
     }
 
+function getLeaderUnlockedStep() {
+      const dbStep = Number(roomState?.leader_unlocked_step || 1);
+      const rk = ensureRoomKey();
+      const localStep = rk ? Number(localStorage.getItem(`dubu_leader_step_${rk}`) || "1") : 1;
+      return Math.max(1, dbStep, localStep);
+    }
+
+    function canAdvanceToStep(targetStep) {
+      if (isCurrentUserLeader()) return true;
+      return getLeaderUnlockedStep() >= Number(targetStep);
+    }
+
+    async function handleLeaderNextStep(targetStep) {
+      const nextS = Number(targetStep);
+      if (!isCurrentUserLeader()) {
+        if (!canAdvanceToStep(nextS)) {
+          alert("모둠장이 다음 단계로 버튼을 누르기 전까지 다른 모둠원은 이동할 수 없습니다.");
+          return;
+        }
+        await goStep(nextS);
+        return;
+      }
+
+      if (currentStep === 1 && !roomMembers.length) {
+        alert("먼저 참여 등록을 완료해 주세요.");
+        return;
+      }
+
+      const rk = ensureRoomKey();
+      if (rk) {
+        const prevUnlocked = getLeaderUnlockedStep();
+        const newUnlocked = Math.max(prevUnlocked, nextS);
+        localStorage.setItem(`dubu_leader_step_${rk}`, String(newUnlocked));
+        if (nextS >= 2) {
+          localStorage.setItem(`dubu_leader_step2_${rk}`, "1");
+        }
+        try {
+          await sb.upsert("group_rooms", {
+            room_key: rk,
+            topic_id: "topic_highschool_promo",
+            year: new Date().getFullYear(),
+            class_name: getSession().className,
+            group_name: getSession().groupName,
+            updated_at: new Date().toISOString()
+          }, "room_key");
+        } catch (e) {}
+      }
+      await goStep(nextS);
+    }
+
+    function renderNextStepButton(nextStepNum, extraDisabled = false, customLabel = null) {
+      const label = customLabel || `다음 단계 (${nextStepNum}단계) →`;
+      const isLeader = isCurrentUserLeader();
+      const unlocked = canAdvanceToStep(nextStepNum);
+      const disabledAttr = (extraDisabled || (!isLeader && !unlocked)) ? "disabled" : "";
+      const noticeHtml = (!isLeader && unlocked)
+        ? `<div class="card-soft" style="margin-bottom:10px;border-color:var(--mint);background:var(--mint-soft);width:100%">
+             <strong style="font-size:13.5px;color:var(--mint)">📢 버튼은 룰러서 다음 단계로 넘어가세요!</strong>
+           </div>`
+        : "";
+      return `
+        ${noticeHtml}
+        <button type="button" class="btn btn-primary btn-lg" ${disabledAttr} onclick="handleLeaderNextStep(${nextStepNum})">${label}</button>
+      `;
+    }
+
     /* ---------------- 1단계: 참여 등록 ---------------- */
     const STEP1_ROLES = [
       "모둠장",
@@ -395,16 +461,13 @@
           <div id="step1MemberList">${membersBadges}</div>
         </div>
 
-        ${!isCurrentUserLeader() && isLeaderAdvancedToStep2() ? `
-          <div class="card-soft" style="margin-bottom:12px;border-color:var(--mint);background:var(--mint-soft)">
-            <strong style="font-size:13.5px;color:var(--mint)">📢 '다음 단계로' 버튼을 눌러서 다음 단계로 넘어가세요! (모둠장이 다음 단계 진행을 열었습니다)</strong>
-          </div>
-        ` : ""}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div style="font-size:13px;color:var(--muted);font-weight:700">
-            📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계로' 버튼을 눌러 주세요.${isFullTeam ? " (6명 참여 완료)" : ""}
+            📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계 (2단계)' 버튼을 눌러 주세요.${isFullTeam ? " (6명 참여 완료)" : ""}
           </div>
-          <button type="button" class="btn btn-primary btn-lg" ${(canNext || (!isCurrentUserLeader() && isLeaderAdvancedToStep2())) ? "" : "disabled"} onclick="${isCurrentUserLeader() ? "nextStepFromStep1()" : "goStep(2)"}">다음 단계로 →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end">
+            ${renderNextStepButton(2, !canNext && isCurrentUserLeader())}
+          </div>
         </div>
       `;
     }
@@ -649,7 +712,9 @@
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(1)">← 1단계</button>
-          <button type="button" class="btn btn-primary btn-lg" onclick="goStep(3)">3단계 탐구 보고서로 →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end">
+            ${renderNextStepButton(3)}
+          </div>
         </div>
       `;
     }
@@ -796,7 +861,9 @@
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(2)">← 2단계</button>
-          <button type="button" class="btn btn-primary btn-lg" onclick="goStep(4)">다음 단계 (4단계) →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end">
+            ${renderNextStepButton(4)}
+          </div>
         </div>
       `;
     }
@@ -953,7 +1020,9 @@
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(3)">← 3단계</button>
-          <button type="button" class="btn btn-primary btn-lg" onclick="goStep(5)">다음 단계 (5단계) →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end">
+            ${renderNextStepButton(5)}
+          </div>
         </div>
       `;
     }
@@ -1063,7 +1132,9 @@
 
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(4)">← 4단계</button>
-          <button type="button" class="btn btn-primary btn-lg" onclick="goStep(6)">다음 단계 (6단계) →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end">
+            ${renderNextStepButton(6)}
+          </div>
         </div>
       `;
     }
@@ -1250,11 +1321,10 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <button type="button" class="btn btn-outline" onclick="goStep(5)">← 5단계</button>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <button type="button" class="btn btn-mint" onclick="submitStep6AndGoDreamPage()">평가 저장 및 '내가 꿈꾸는 고등학교' 카드 등록</button>
-              <button type="button" class="btn btn-primary btn-lg" ${isCurrentUserLeader() ? "" : "disabled"} onclick="nextStepFromStep6()">다음 단계 (7단계) →</button>
+              ${renderNextStepButton(7)}
             </div>
-            <span style="font-size:12px;color:var(--muted)">${isCurrentUserLeader() ? "👑 모둠장 권한으로 7단계 이동 가능" : "다음 단계로 가기 기능은 모둠장만 할 수 있습니다."}</span>
           </div>
         </div>
       `;
