@@ -636,7 +636,10 @@ function parseLeaderStepFromRoom(room) {
                 <strong>${escapeHtml(op.school_name)}</strong> <span class="pill">${escapeHtml(op.school_type)}</span>
                 <div style="font-size:13px;color:var(--muted);margin-top:3px">${escapeHtml(op.reason)}</div>
               </div>
-              <span style="font-size:12px;color:var(--muted)">${escapeHtml(op.author_label)}</span>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:11.5px" onclick="editOpinionSchoolName('${op.id}', '${escapeAttr(op.school_name)}')">학교명 수정</button>
+                <span style="font-size:12px;color:var(--muted)">${escapeHtml(op.author_label)}</span>
+              </div>
             </div>
           `).join("")
         : `<p style="font-size:13px;color:var(--muted)">아직 모둠원 희망 고등학교가 없습니다. 아래에서 먼저 적어 주세요.</p>`;
@@ -678,17 +681,21 @@ function parseLeaderStepFromRoom(room) {
           <div class="grid-3" style="margin-bottom:10px">
             <div>
               <label class="lbl" for="hopSchoolName">탐구 희망 고등학교명 (정식 명칭: 00고등학교)</label>
-              <input type="text" id="hopSchoolName" placeholder="예: OO고등학교 ('OO고' 대신 정식 명칭)" oninput="onHopSchoolNameInput()" onblur="normalizeHopSchoolNameOnBlur()" />
+              <input type="text" id="hopSchoolName" value="${escapeAttr(getStep2Draft().hopSchoolName)}" placeholder="예: OO고등학교 (잘못 적었어도 언제든 수정 가능)" oninput="onHopSchoolNameInput()" />
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap">
+                <span style="font-size:11.5px;color:var(--muted)">정식 학교명(예: OO고등학교)으로 입력·수정하세요.</span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px" onclick="fixToOfficialSchoolName()">정식명칭 교정</button>
+              </div>
             </div>
             <div>
               <label class="lbl" for="hopSchoolType">고교 유형 (자동 입력)</label>
-              <select id="hopSchoolType">
-                ${SCHOOL_TYPES.map(t => `<option value="${t}">${t}</option>`).join("")}
+              <select id="hopSchoolType" onchange="onStep2TypeChange()">
+                ${SCHOOL_TYPES.map(t => `<option value="${t}" ${getStep2Draft().hopSchoolType === t ? "selected" : ""}>${t}</option>`).join("")}
               </select>
             </div>
             <div>
               <label class="lbl" for="hopSchoolReason">희망 이유 (간단히)</label>
-              <input type="text" id="hopSchoolReason" placeholder="예: 진로 동아리와 교육과정이 잘 맞음" />
+              <input type="text" id="hopSchoolReason" value="${escapeAttr(getStep2Draft().hopSchoolReason)}" placeholder="예: 진로 동아리와 교육과정이 잘 맞음" oninput="syncStep2DraftFromInputs()" />
             </div>
           </div>
           <div style="text-align:right">
@@ -696,24 +703,26 @@ function parseLeaderStepFromRoom(room) {
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:16px">
-          <div>
-            <h3 style="margin:0 0 8px;font-size:15.5px">모둠원 희망 목록</h3>
-            ${opinionsHtml}
-          </div>
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
-              <h3 style="margin:0;font-size:15.5px">모둠 투표 현황</h3>
-              ${isTie ? `<button type="button" class="btn btn-accent btn-sm" onclick="startRevote()">🔁 동률 재투표하기</button>` : ""}
+        <div id="step2DynamicLists">
+          <div class="grid-2" style="margin-bottom:16px">
+            <div>
+              <h3 style="margin:0 0 8px;font-size:15.5px">모둠원 희망 목록</h3>
+              ${opinionsHtml}
             </div>
-            ${voteListHtml}
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+                <h3 style="margin:0;font-size:15.5px">모둠 투표 현황</h3>
+                ${isTie ? `<button type="button" class="btn btn-accent btn-sm" onclick="startRevote()">🔁 동률 재투표하기</button>` : ""}
+              </div>
+              ${voteListHtml}
+            </div>
           </div>
-        </div>
 
-        <div class="card-soft" style="margin-bottom:16px">
-          <label class="lbl">우리 모둠 선정 고등학교 (3단계 자동 입력)</label>
-          <div style="font-size:15px;font-weight:800;color:var(--primary)">
-            ${roomState?.selected_school_name ? `${escapeHtml(roomState.selected_school_name)} (${escapeHtml(roomState.selected_school_type || "일반고")})` : "아직 선정되지 않았습니다. 투표 후 '이 학교로 선정'을 눌러 주세요."}
+          <div class="card-soft" style="margin-bottom:16px">
+            <label class="lbl">우리 모둠 선정 고등학교 (3단계 자동 입력)</label>
+            <div style="font-size:15px;font-weight:800;color:var(--primary)">
+              ${roomState?.selected_school_name ? `${escapeHtml(roomState.selected_school_name)} (${escapeHtml(roomState.selected_school_type || "일반고")})` : "아직 선정되지 않았습니다. 투표 후 '이 학교로 선정'을 눌러 주세요."}
+            </div>
           </div>
         </div>
 
@@ -724,6 +733,28 @@ function parseLeaderStepFromRoom(room) {
           </div>
         </div>
       `;
+    }
+
+    let step2Draft = { hopSchoolName: "", hopSchoolType: "기타", hopSchoolReason: "" };
+
+    function getStep2Draft() {
+      return step2Draft || { hopSchoolName: "", hopSchoolType: "기타", hopSchoolReason: "" };
+    }
+
+    function syncStep2DraftFromInputs() {
+      const nEl = document.getElementById("hopSchoolName");
+      const tEl = document.getElementById("hopSchoolType");
+      const rEl = document.getElementById("hopSchoolReason");
+      step2Draft = {
+        hopSchoolName: nEl ? nEl.value : step2Draft.hopSchoolName,
+        hopSchoolType: tEl ? tEl.value : step2Draft.hopSchoolType,
+        hopSchoolReason: rEl ? rEl.value : step2Draft.hopSchoolReason
+      };
+      return step2Draft;
+    }
+
+    function onStep2TypeChange() {
+      syncStep2DraftFromInputs();
     }
 
     function inferSchoolTypeFromName(name) {
@@ -747,52 +778,77 @@ function parseLeaderStepFromRoom(room) {
     }
 
     function onHopSchoolNameInput() {
-      const nameEl = document.getElementById("hopSchoolName");
+      const d = syncStep2DraftFromInputs();
       const typeEl = document.getElementById("hopSchoolType");
-      if (!nameEl || !typeEl) return;
-      const val = nameEl.value.trim();
-      if (!val) {
-        typeEl.value = "기타";
-        return;
-      }
-      typeEl.value = inferSchoolTypeFromName(val);
+      if (!typeEl) return;
+      const val = (d.hopSchoolName || "").trim();
+      const nextType = val ? inferSchoolTypeFromName(val) : "기타";
+      typeEl.value = nextType;
+      step2Draft.hopSchoolType = nextType;
     }
 
-    function normalizeHopSchoolNameOnBlur() {
+    function fixToOfficialSchoolName() {
+      const d = syncStep2DraftFromInputs();
       const nameEl = document.getElementById("hopSchoolName");
       const typeEl = document.getElementById("hopSchoolType");
-      if (!nameEl) return;
-      const trimmed = nameEl.value.trim();
-      if (!trimmed) return;
-      if (/고$/.test(trimmed) && !/고등학교$/.test(trimmed)) {
-        const official = formatOfficialSchoolName(trimmed);
-        nameEl.value = official;
-        showToast(`정식 명칭 '${official}'(으)로 정리했습니다.`);
+      const raw = (d.hopSchoolName || "").trim();
+      if (!raw) {
+        alert("먼저 고등학교명을 입력해 주세요.");
+        nameEl?.focus();
+        return;
       }
-      if (typeEl) {
-        typeEl.value = inferSchoolTypeFromName(nameEl.value);
+      const fixed = formatOfficialSchoolName(raw);
+      step2Draft.hopSchoolName = fixed;
+      if (nameEl) nameEl.value = fixed;
+      const nextType = inferSchoolTypeFromName(fixed);
+      step2Draft.hopSchoolType = nextType;
+      if (typeEl) typeEl.value = nextType;
+      showToast(`정식 명칭 '${fixed}'(으)로 교정했습니다.`);
+    }
+
+    async function editOpinionSchoolName(opinionId, currentSchoolName) {
+      const input = prompt("정식 고등학교명으로 수정해 주세요 (예: OO고등학교):", currentSchoolName);
+      if (input === null) return;
+      const cleaned = formatOfficialSchoolName(input.trim());
+      if (!cleaned) {
+        alert("고등학교명을 입력해 주세요.");
+        return;
+      }
+      const newType = inferSchoolTypeFromName(cleaned);
+      try {
+        await sb.update("group_opinions", `id=eq.${encodeURIComponent(opinionId)}`, {
+          school_name: cleaned,
+          school_type: newType
+        });
+        showToast(`'${cleaned}' (${newType})으로 수정되었습니다!`);
+        await refreshAllData();
+        renderCurrentStep();
+      } catch (e) {
+        alert("학교명 수정 실패: " + e.message);
       }
     }
 
     async function addHopefulSchool() {
       const s = getSession();
-      const rawSchool = document.getElementById("hopSchoolName").value.trim();
-      const reason = document.getElementById("hopSchoolReason").value.trim();
+      if (!s || !s.displayLabel) {
+        alert("1단계에서 참여 등록을 먼저 완료해 주세요.");
+        return;
+      }
+      const d = syncStep2DraftFromInputs();
+      const rawSchool = (d.hopSchoolName || "").trim();
+      const reason = (d.hopSchoolReason || "").trim();
       if (!rawSchool || !reason) {
         alert("희망 고등학교명과 이유를 모두 입력해 주세요.");
         return;
       }
+      let school_name = rawSchool;
       if (/고$/.test(rawSchool) && !/고등학교$/.test(rawSchool)) {
-        const officialPreview = formatOfficialSchoolName(rawSchool);
-        alert(`탐구 희망 고등학교는 '00고'가 아닌 '${officialPreview}'처럼 정식 명칭으로 입력해 주세요.`);
-        document.getElementById("hopSchoolName").value = officialPreview;
-        document.getElementById("hopSchoolType").value = inferSchoolTypeFromName(officialPreview);
-        document.getElementById("hopSchoolName").focus();
-        return;
+        const suggested = formatOfficialSchoolName(rawSchool);
+        const useSuggested = confirm(`'${rawSchool}' 대신 정식 명칭 '${suggested}'(으)로 교정하여 등록할까요?`);
+        school_name = useSuggested ? suggested : rawSchool;
       }
-      const school_name = formatOfficialSchoolName(rawSchool);
       const inferred = inferSchoolTypeFromName(school_name);
-      const typeSelectVal = document.getElementById("hopSchoolType").value;
+      const typeSelectVal = d.hopSchoolType;
       const school_type = SCHOOL_TYPES.includes(typeSelectVal) ? typeSelectVal : inferred;
       const rk = ensureRoomKey();
       try {
@@ -803,9 +859,8 @@ function parseLeaderStepFromRoom(room) {
           school_type,
           reason
         });
-        document.getElementById("hopSchoolName").value = "";
-        document.getElementById("hopSchoolReason").value = "";
-        showToast("희망 고등학교가 등록되었습니다.");
+        step2Draft = { hopSchoolName: "", hopSchoolType: "기타", hopSchoolReason: "" };
+        showToast(`'${school_name}' 희망 고등학교가 등록되었습니다.`);
         await refreshAllData();
         renderCurrentStep();
       } catch (e) {
@@ -1707,7 +1762,11 @@ function parseLeaderStepFromRoom(room) {
       syncInFlight = true;
       try {
         await refreshAllData();
-        if (!isUserEditingForm()) {
+        const hasStep2DraftInput = currentStep === 2 && (
+          String(document.getElementById("hopSchoolName")?.value || "").trim().length > 0 ||
+          String(document.getElementById("hopSchoolReason")?.value || "").trim().length > 0
+        );
+        if (!isUserEditingForm() && !hasStep2DraftInput) {
           renderCurrentStep();
         } else {
           renderStepBar();
