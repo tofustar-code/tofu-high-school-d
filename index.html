@@ -395,11 +395,16 @@
           <div id="step1MemberList">${membersBadges}</div>
         </div>
 
+        ${!isCurrentUserLeader() && isLeaderAdvancedToStep2() ? `
+          <div class="card-soft" style="margin-bottom:12px;border-color:var(--mint);background:var(--mint-soft)">
+            <strong style="font-size:13.5px;color:var(--mint)">📢 '다음 단계로' 버튼을 눌러서 다음 단계로 넘어가세요! (모둠장이 다음 단계 진행을 열었습니다)</strong>
+          </div>
+        ` : ""}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div style="font-size:13px;color:var(--muted);font-weight:700">
             📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계로' 버튼을 눌러 주세요.${isFullTeam ? " (6명 참여 완료)" : ""}
           </div>
-          <button type="button" class="btn btn-primary btn-lg" ${canNext ? "" : "disabled"} onclick="nextStepFromStep1()">다음 단계로 →</button>
+          <button type="button" class="btn btn-primary btn-lg" ${(canNext || (!isCurrentUserLeader() && isLeaderAdvancedToStep2())) ? "" : "disabled"} onclick="${isCurrentUserLeader() ? "nextStepFromStep1()" : "goStep(2)"}">다음 단계로 →</button>
         </div>
       `;
     }
@@ -497,6 +502,13 @@
       }
     }
 
+    function isLeaderAdvancedToStep2() {
+      if (roomState && Number(roomState.current_step || 1) >= 2) return true;
+      const rk = ensureRoomKey();
+      if (!rk) return false;
+      return localStorage.getItem(`dubu_leader_step2_${rk}`) === "1";
+    }
+
     async function nextStepFromStep1() {
       if (!isCurrentUserLeader()) {
         alert("1단계에서 2단계로 넘어가는 기능은 모둠장 학생에게만 부여되어 있습니다.");
@@ -505,6 +517,20 @@
       if (!roomMembers.length) {
         alert("먼저 참여 등록을 완료해 주세요.");
         return;
+      }
+      const rk = ensureRoomKey();
+      if (rk) {
+        localStorage.setItem(`dubu_leader_step2_${rk}`, "1");
+        try {
+          await sb.upsert("group_rooms", {
+            room_key: rk,
+            topic_id: "topic_highschool_promo",
+            year: new Date().getFullYear(),
+            class_name: getSession().className,
+            group_name: getSession().groupName,
+            updated_at: new Date().toISOString()
+          }, "room_key");
+        } catch (e) {}
       }
       await goStep(2);
     }
