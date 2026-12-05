@@ -215,7 +215,7 @@
     const mode=$('#dubuResetMode').value;
     const scope=className || '전체 6개 학급';
     const phrase=className ? `초기화 ${className}` : '전체 초기화';
-    const typed=prompt(`주의: ${scope}의 학생 등록·모둠/활동 진행·평가·멘토 기록이 삭제됩니다.
+    const typed=prompt(`주의: ${scope}의 학생 등록·모둠·활동 진행 및 평가 기록이 삭제됩니다.
 복구할 수 없습니다.
 
 실행하려면 아래 문구를 그대로 입력하세요.
