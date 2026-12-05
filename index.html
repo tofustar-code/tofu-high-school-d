@@ -162,11 +162,15 @@
     function formatNameOnly(raw) {
       const s = String(raw || "").trim();
       if (!s) return "";
-      return s.replace(/^\d+\s*번\s*/, "").trim() || s;
+      return s
+        .split(",")
+        .map(part => part.trim().replace(/^\[+|\]+$/g, "").replace(/^\d+\s*번\s*/, "").replace(/^\[+|\]+$/g, "").trim())
+        .filter(Boolean)
+        .join(", ");
     }
 
-function renderBlueMemberName(raw) {
-      const cleaned = formatNameOnly(raw).replace(/^\[+|\]+$/g, "").trim();
+    function renderBlueMemberName(raw) {
+      const cleaned = formatNameOnly(raw);
       return `<span style="color:#2563eb;font-weight:700">${escapeHtml(cleaned)}</span>`;
     }
 
@@ -184,12 +188,24 @@ function renderBlueMemberName(raw) {
       const dot = document.getElementById("dbDot");
       const txt = document.getElementById("dbStatusText");
       try {
-        await sb.select("group_rooms", "select=room_key&limit=1");
-        dot.classList.remove("warn");
-        txt.textContent = "Supabase 실시간 DB 연결됨";
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        const res = await fetch(`${sb.url}/rest/v1/group_rooms?select=room_key&limit=1`, {
+          method: "GET",
+          headers: sb.getHeaders({}, true),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          if (dot) dot.classList.remove("warn");
+          if (txt) txt.textContent = "Supabase 실시간 DB 연결됨";
+        } else {
+          if (dot) dot.classList.add("warn");
+          if (txt) txt.textContent = "Supabase 연결 상태 확인됨 (테이블·권한 점검 권장)";
+        }
       } catch (e) {
-        dot.classList.add("warn");
-        txt.textContent = "Supabase 테이블 확인 필요 (supabase_init.sql 실행 권장)";
+        if (dot) dot.classList.add("warn");
+        if (txt) txt.textContent = "Supabase 연결 확인 필요 (오프라인/지연 모드 동작 중)";
       }
     }
 
@@ -941,7 +957,7 @@ function parseLeaderStepFromRoom(room) {
       const s = getSession() || { displayLabel: "학생" };
       const selectedSchool = roomState?.selected_school_name || "";
       const selectedType = roomState?.selected_school_type || "일반고";
-      const roomNotes.map(n => `${renderBlueMemberName(n.author_label)}: ${escapeHtml(n.content)}`).join('<br>') = roomNotes.map(n => `${formatNameOnly(n.author_label).replace(/^[\[]+|[\]]+$/g, '')}: ${n.content}`).join("\n");
+      const autoCombined = roomNotes.map(n => `${formatNameOnly(n.author_label).replace(/^[\[\]]+|[\[\]]+$/g, '')}: ${n.content}`).join("\n");
       const isCompleted = !!(roomState && roomState.completed_by);
 
       return `
@@ -971,13 +987,13 @@ function parseLeaderStepFromRoom(room) {
 
         <div style="margin-bottom:16px">
           <label class="lbl" for="groupCharmCombined">우리 모둠이 뽑은 이 학교의 매력 포인트 & 추천 이유 (자동 입력)</label>
-          <textarea id="groupCharmCombined" rows="4" readonly style="background:#faf9fe">${escapeHtml(expoReport ? expoReport.charm_points : roomNotes.map(n => `${renderBlueMemberName(n.author_label)}: ${escapeHtml(n.content)}`).join('<br>'))}</textarea>
+          <textarea id="groupCharmCombined" rows="4" readonly style="background:#faf9fe">${escapeHtml(expoReport ? expoReport.charm_points : autoCombined)}</textarea>
         </div>
 
         <div class="card-soft" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px">
           <div>
             <strong>탐구 완료 상태:</strong>
-            ${isCompleted ? `<span class="pill pill-mint">${escapeHtml(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
+            ${isCompleted ? `<span class="pill pill-mint">${renderBlueMemberName(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1741,11 +1757,6 @@ function parseLeaderStepFromRoom(room) {
       }
     }
 
-    // 즉시 1단계 화면부터 렌더한 뒤 백그라운드에서 DB 동기화
-    currentStep = 1;
-    renderStepBar();
-    renderCurrentStep();
-
     let syncInFlight = false;
     let lastFormInteractionAt = 0;
 
@@ -1801,10 +1812,21 @@ function parseLeaderStepFromRoom(room) {
       if (!document.hidden && !isUserEditingForm()) fastSyncTick();
     });
 
-    (async function boot() {
-      await checkSupabaseConnection();
-      await refreshAllData();
+    try {
+      currentStep = 1;
+      renderStepBar();
       renderCurrentStep();
+    } catch (e) {
+      const st = document.getElementById("stepStage");
+      if (st) st.innerHTML = renderStep1();
+    }
+
+    (async function boot() {
+      try {
+        await checkSupabaseConnection();
+        await refreshAllData();
+        if (!isUserEditingForm()) renderCurrentStep();
+      } catch (e) {}
       pollTimer = setInterval(fastSyncTick, 2000);
     })();
   </script>
