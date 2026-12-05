@@ -256,8 +256,19 @@
       else stage.innerHTML = renderStep1();
     }
 
-function getLeaderUnlockedStep() {
-      const dbStep = Number(roomState?.leader_unlocked_step || 1);
+function parseLeaderStepFromRoom(room) {
+      const raw = String(room?.selected_reason || "");
+      const m = raw.match(/\[LEADER_STEP:(\d+)\]/);
+      return m ? Number(m[1]) : 1;
+    }
+
+    function packLeaderStepIntoReason(existingReason, unlockedStep) {
+      const clean = String(existingReason || "").replace(/\s*\[LEADER_STEP:\d+\]\s*/g, "").trim();
+      return clean ? `${clean} [LEADER_STEP:${unlockedStep}]` : `[LEADER_STEP:${unlockedStep}]`;
+    }
+
+    function getLeaderUnlockedStep() {
+      const dbStep = parseLeaderStepFromRoom(roomState);
       const rk = ensureRoomKey();
       const localStep = rk ? Number(localStorage.getItem(`dubu_leader_step_${rk}`) || "1") : 1;
       return Math.max(1, dbStep, localStep);
@@ -285,23 +296,28 @@ function getLeaderUnlockedStep() {
       }
 
       const rk = ensureRoomKey();
-      if (rk) {
+      const s = getSession();
+      if (rk && s) {
         const prevUnlocked = getLeaderUnlockedStep();
         const newUnlocked = Math.max(prevUnlocked, nextS);
         localStorage.setItem(`dubu_leader_step_${rk}`, String(newUnlocked));
-        if (nextS >= 2) {
-          localStorage.setItem(`dubu_leader_step2_${rk}`, "1");
-        }
         try {
+          const packedReason = packLeaderStepIntoReason(roomState?.selected_reason || "", newUnlocked);
           await sb.upsert("group_rooms", {
             room_key: rk,
             topic_id: "topic_highschool_promo",
             year: new Date().getFullYear(),
-            class_name: getSession().className,
-            group_name: getSession().groupName,
+            class_name: s.className,
+            group_name: s.groupName,
+            selected_school_name: roomState?.selected_school_name || "",
+            selected_school_type: roomState?.selected_school_type || "일반고",
+            selected_reason: packedReason,
             updated_at: new Date().toISOString()
           }, "room_key");
-        } catch (e) {}
+          await refreshAllData();
+        } catch (e) {
+          console.warn("leader step sync error:", e.message);
+        }
       }
       await goStep(nextS);
     }
@@ -313,7 +329,7 @@ function getLeaderUnlockedStep() {
       const disabledAttr = (extraDisabled || (!isLeader && !unlocked)) ? "disabled" : "";
       const noticeHtml = (!isLeader && unlocked)
         ? `<div class="card-soft" style="margin-bottom:10px;border-color:var(--mint);background:var(--mint-soft);width:100%">
-             <strong style="font-size:13.5px;color:var(--mint)">📢 버튼은 룰러서 다음 단계로 넘어가세요!</strong>
+             <strong style="font-size:13.5px;color:var(--mint)">📢 '다음 단계 (${nextStepNum}단계)' 버튼을 눌러서 다음 단계로 넘어가세요!</strong>
            </div>`
         : "";
       return `
@@ -793,6 +809,7 @@ function getLeaderUnlockedStep() {
           group_name: getSession().groupName,
           selected_school_name: school_name,
           selected_school_type: school_type,
+          selected_reason: packLeaderStepIntoReason(roomState?.selected_reason || "", getLeaderUnlockedStep()),
           updated_at: new Date().toISOString()
         }, "room_key");
         showToast(`'${school_name}' (${school_type})가 선정되어 3단계에 자동 입력되었습니다.`);
@@ -1555,8 +1572,8 @@ function getLeaderUnlockedStep() {
       try {
         await refreshAllData();
         const active = document.activeElement;
-        const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
-        if (!typing) {
+        const hasTextFocus = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && String(active.value || "").trim().length > 0;
+        if (!hasTextFocus) {
           renderCurrentStep();
         } else {
           renderStepBar();
