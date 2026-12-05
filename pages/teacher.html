@@ -319,7 +319,7 @@
     async function loadEvaluationsForAdmin() {
       const box = document.getElementById("evaluationsBox");
       if (!sb.isTeacherAdmin()) {
-        box.innerHTML = `<p style="color:var(--muted)">교사 관리자 UID(${SITE_CONFIG.teacherUid})로 로그인해야 자기평가·모둠평가를 조회할 수 있습니다.</p>`;
+        box.innerHTML = `<p style="color:var(--muted)">상단에서 교사 로그인을 완료하면 자기평가·모둠평가를 확인할 수 있습니다.</p>`;
         return;
       }
       try {

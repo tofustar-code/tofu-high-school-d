@@ -112,6 +112,26 @@
     </div>
   </div>
 
+  <!-- 7단계: 나의 이상형 고등학교 입력 모달 -->
+  <div class="modal-bg hidden" id="dreamSchoolModal" onclick="if(event.target===this) closeDreamSchoolModal()">
+    <div class="modal-box" style="max-width:480px">
+      <h2 style="margin:0 0 6px;font-size:19px">💭 나의 이상형 고등학교 입력</h2>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">원하는 고등학교와 이유/소감을 입력하면 '내가 꿈꾸는 고등학교'에 카드로 자동 등록됩니다.</p>
+      <div style="margin-bottom:10px">
+        <label class="lbl" for="modalDreamSchool">원하는 고등학교명</label>
+        <input type="text" id="modalDreamSchool" placeholder="예: OO고등학교" />
+      </div>
+      <div style="margin-bottom:14px">
+        <label class="lbl" for="modalDreamReason">이유 또는 소감</label>
+        <textarea id="modalDreamReason" rows="3" placeholder="이 고등학교를 꿈꾸는 이유나 다짐을 적어 주세요."></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeDreamSchoolModal()">취소</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="submitDreamSchoolFromStep7()">카드 자동 등록하기</button>
+      </div>
+    </div>
+  </div>
+
   <script src="assets/js/shared.js"></script>
   <script>
     const STEPS_META = [
@@ -163,6 +183,7 @@
 
     function renderStepBar() {
       const s = getSession();
+      const visited = getVisitedSteps();
       const bar = document.getElementById("stepBar");
       bar.innerHTML = STEPS_META.map(m => {
         const isActive = m.step === currentStep;
@@ -170,12 +191,17 @@
         if (m.step === 1 && s && s.studentName) done = true;
         if (m.step === 2 && roomState && roomState.selected_school_name) done = true;
         if (m.step === 3 && expoReport) done = true;
-        return `<button type="button" class="step-chip ${isActive ? "active" : ""} ${done ? "done" : ""}" onclick="goStep(${m.step})">${m.label}</button>`;
+        if (m.step === 4 && (visited.includes(4) || currentStep > 4)) done = true;
+        if (m.step === 5 && (visited.includes(5) || currentStep > 5)) done = true;
+        return `<button type="button" class="step-chip ${isActive ? "active" : ""} ${done ? "done" : ""}" onclick="goStep(${m.step})">${done ? "✓ " : ""}${m.label}</button>`;
       }).join("");
     }
 
     async function goStep(stepNum) {
       const s = getSession();
+      if (stepNum > currentStep && (currentStep === 4 || currentStep === 5)) {
+        markStepVisited(currentStep);
+      }
       if (stepNum > 1 && (!s || !s.studentNo || !s.studentName)) {
         showToast("먼저 1단계에서 학급·모둠·학번·이름을 등록해 주세요.");
         currentStep = 1;
@@ -850,9 +876,9 @@
               <input type="text" id="posSec4" value="${escapeAttr(p.sec4_tips)}" oninput="livePosterUpdate()" />
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-primary" onclick="savePosterToDb()">포스터 저장하기</button>
-              <button type="button" class="btn btn-outline" onclick="copyPosterPrompt('${escapeAttr(promptStr)}')">프롬프트 복사</button>
-              <a href="${SITE_CONFIG.thinkerbellUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint">🔔 띵커벨 열기 ↗</a>
+              <button type="button" class="btn btn-primary" onclick="copyPosterPrompt('${escapeAttr(promptStr)}')">프롬프트 복사</button>
+              <a href="${SITE_CONFIG.chatgptUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">ChatGPT로 이동 ↗</a>
+              <a href="${SITE_CONFIG.thinkerbellUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint">띵커벨 열기 ↗</a>
             </div>
           </div>
 
@@ -1004,16 +1030,20 @@
       }
 
       try {
-        await sb.insert("group_evaluations", {
-          room_key: rk,
-          class_name: s.className,
-          group_name: s.groupName,
-          author_label: s.displayLabel,
-          self_score,
-          group_score,
-          self_review,
-          group_review
-        });
+        try {
+          await sb.insert("group_evaluations", {
+            room_key: rk,
+            class_name: s.className,
+            group_name: s.groupName,
+            author_label: s.displayLabel,
+            self_score,
+            group_score,
+            self_review,
+            group_review
+          });
+        } catch (evalErr) {
+          console.warn("group_evaluations insert fallback:", evalErr.message);
+        }
 
         await sb.insert("dream_school_cards", {
           year: new Date().getFullYear(),
@@ -1024,7 +1054,7 @@
           reflection_text
         });
 
-        showToast("평가가 저장되고 '내가 꿈꾸는 고등학교'에 카드가 등록되었습니다!");
+        showToast("'내가 꿈꾸는 고등학교'에 카드가 등록되었습니다!");
         window.location.href = "pages/dream-schools.html";
       } catch (e) {
         alert("저장 실패: " + e.message);
@@ -1048,10 +1078,46 @@
             <button type="button" class="btn btn-primary" onclick="goStep(1)">모둠 활동실로 돌아가기</button>
             <a href="pages/expo.html" class="btn btn-outline">고등학교 탐구관</a>
             <a href="pages/hot-schools.html" class="btn btn-outline">요즘 뜨는 고등학교</a>
-            <a href="pages/dream-schools.html" class="btn btn-outline">나의 이상형 고등학교</a>
+            <button type="button" class="btn btn-outline" onclick="openDreamSchoolModal()">나의 이상형 고등학교</button>
           </div>
         </div>
       `;
+    }
+
+
+    function openDreamSchoolModal() {
+      document.getElementById("dreamSchoolModal").classList.remove("hidden");
+      document.getElementById("modalDreamSchool").focus();
+    }
+
+    function closeDreamSchoolModal() {
+      document.getElementById("dreamSchoolModal").classList.add("hidden");
+    }
+
+    async function submitDreamSchoolFromStep7() {
+      const s = getSession();
+      const dream_school = document.getElementById("modalDreamSchool").value.trim();
+      const reflection_text = document.getElementById("modalDreamReason").value.trim() || `${dream_school} 진학을 꿈꿉니다!`;
+      if (!dream_school) {
+        alert("원하는 고등학교명을 입력해 주세요.");
+        document.getElementById("modalDreamSchool").focus();
+        return;
+      }
+      try {
+        await sb.insert("dream_school_cards", {
+          year: new Date().getFullYear(),
+          class_name: s?.className || "1반",
+          group_name: s?.groupName || "1모둠",
+          author_label: s?.displayLabel || "학생",
+          dream_school,
+          reflection_text
+        });
+        closeDreamSchoolModal();
+        showToast("'내가 꿈꾸는 고등학교'에 카드로 자동 등록되었습니다!");
+        window.location.href = "pages/dream-schools.html";
+      } catch (e) {
+        alert("카드 등록 실패: " + e.message);
+      }
     }
 
     /* ---------------- 큐알코드 & 실시간 모둠 현황판 모달 ---------------- */

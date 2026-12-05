@@ -3,7 +3,8 @@ const SITE_CONFIG = {
   supabaseUrl: "https://susfxvtsampovqaqdaeh.supabase.co",
   supabaseKey: "sb_publishable_SdKJ4L_jxXVNXxqdz9hZuA_ak7Phb_S",
   teacherUid: "3e499c7d-71b3-4ab6-8c98-8f19be3be79a",
-  thinkerbellUrl: "https://sites.google.com/view/tofu1/%ED%99%88"
+  thinkerbellUrl: "https://sites.google.com/view/tofu1/%ED%99%88",
+  chatgptUrl: "https://chatgpt.com/"
 };
 
 const CLASSES = ["1반", "2반", "3반", "4반", "5반", "6반"];
@@ -219,4 +220,19 @@ function saveStudentSession(sess) {
 
 function makeRoomKey(className, groupName, year = new Date().getFullYear()) {
   return `${year}__${className}__${groupName}`;
+}
+function getVisitedSteps() {
+  try {
+    const raw = localStorage.getItem("dubu_visited_steps_v1");
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map(Number) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function markStepVisited(stepNum) {
+  const cur = new Set(getVisitedSteps());
+  cur.add(Number(stepNum));
+  localStorage.setItem("dubu_visited_steps_v1", JSON.stringify(Array.from(cur)));
 }
