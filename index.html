@@ -281,23 +281,15 @@ function parseLeaderStepFromRoom(room) {
 
     async function handleLeaderNextStep(targetStep) {
       const nextS = Number(targetStep);
-      if (!isCurrentUserLeader()) {
-        if (!canAdvanceToStep(nextS)) {
-          alert("모둠장이 다음 단계로 버튼을 누르기 전까지 다른 모둠원은 이동할 수 없습니다.");
-          return;
-        }
-        await goStep(nextS);
-        return;
-      }
+      const rk = ensureRoomKey();
+      const s = getSession();
 
-      if (currentStep === 1 && !roomMembers.length) {
+      if (isCurrentUserLeader() && currentStep === 1 && !roomMembers.length) {
         alert("먼저 참여 등록을 완료해 주세요.");
         return;
       }
 
-      const rk = ensureRoomKey();
-      const s = getSession();
-      if (rk && s) {
+      if (rk && s && isCurrentUserLeader()) {
         const prevUnlocked = getLeaderUnlockedStep();
         const newUnlocked = Math.max(prevUnlocked, nextS);
         localStorage.setItem(`dubu_leader_step_${rk}`, String(newUnlocked));
@@ -325,15 +317,14 @@ function parseLeaderStepFromRoom(room) {
     function renderNextStepButton(nextStepNum, extraDisabled = false, customLabel = null) {
       const label = customLabel || `다음 단계 (${nextStepNum}단계) →`;
       const isLeader = isCurrentUserLeader();
-      const unlocked = canAdvanceToStep(nextStepNum);
-      const disabledAttr = (extraDisabled || (!isLeader && !unlocked)) ? "disabled" : "";
-      const noticeHtml = (!isLeader && unlocked)
-        ? `<div class="card-soft" style="margin-bottom:10px;border-color:var(--mint);background:var(--mint-soft);width:100%">
-             <strong style="font-size:13.5px;color:var(--mint)">📢 '다음 단계 (${nextStepNum}단계)' 버튼을 눌러서 다음 단계로 넘어가세요!</strong>
+      const disabledAttr = extraDisabled ? "disabled" : "";
+      const guideNote = !isLeader
+        ? `<div style="font-size:12px;color:var(--primary);font-weight:700;margin-bottom:6px;text-align:right">
+             💬 모둠장이 다음 단계로 넘어가자는 의견에 따라 버튼을 눌러 다음 단계로 이동하세요.
            </div>`
         : "";
       return `
-        ${noticeHtml}
+        ${guideNote}
         <button type="button" class="btn btn-primary btn-lg" ${disabledAttr} onclick="handleLeaderNextStep(${nextStepNum})">${label}</button>
       `;
     }
@@ -482,7 +473,7 @@ function parseLeaderStepFromRoom(room) {
             📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계 (2단계)' 버튼을 눌러 주세요.${isFullTeam ? " (6명 참여 완료)" : ""}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end">
-            ${renderNextStepButton(2, !canNext && isCurrentUserLeader())}
+            ${renderNextStepButton(2, isCurrentUserLeader() && !canNext)}
           </div>
         </div>
       `;
