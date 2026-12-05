@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내가 꿈꾸는 고등학교 · 두부쌤 진로여행</title>
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <style>
+    .dream-card {
+      border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: #fff;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .cmt-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="top-nav">
+      <div class="brand-group">
+        <img src="../assets/dubu-teacher.png" alt="두부쌤" class="dubu-avatar" />
+        <div>
+          <h1 class="brand-title">💭 내가 꿈꾸는 고등학교</h1>
+          <p class="brand-sub">활동 소감과 내가 꿈꾸는 고등학교 이야기를 나누고 공감과 댓글로 응원해 보세요.</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="../index.html" class="btn btn-outline btn-sm">← 모둠 활동실</a>
+        <a href="expo.html" class="btn btn-outline btn-sm">🏛️ 고등학교 탐구관</a>
+        <a href="hot-schools.html" class="btn btn-outline btn-sm">🔥 요즘 뜨는 고등학교</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <div class="grid-4" style="margin-bottom:14px">
+        <div>
+          <label class="lbl" for="dFilterMode">보기 필터</label>
+          <select id="dFilterMode" onchange="onFilterModeChange()">
+            <option value="ALL">전체</option>
+            <option value="YEAR">연도별</option>
+            <option value="CLASS">학급별</option>
+            <option value="EMPATHY">공감글 (공감 많은순)</option>
+            <option value="POPULAR">인기글 (댓글 많은순)</option>
+          </select>
+        </div>
+        <div id="dYearBox" class="hidden">
+          <label class="lbl" for="dYearSelect">연도 선택</label>
+          <select id="dYearSelect" onchange="renderDreamGallery()"></select>
+        </div>
+        <div id="dClassBox" class="hidden">
+          <label class="lbl" for="dClassSelect">학급 선택</label>
+          <select id="dClassSelect" onchange="renderDreamGallery()">
+            <option value="ALL">전체 반</option>
+            <option value="1반">1반</option>
+            <option value="2반">2반</option>
+            <option value="3반">3반</option>
+            <option value="4반">4반</option>
+            <option value="5반">5반</option>
+            <option value="6반">6반</option>
+          </select>
+        </div>
+        <div style="align-self:flex-end">
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadDreamData()">↻ 새로고침</button>
+        </div>
+      </div>
+
+      <div id="dreamGrid" class="grid-3">불러오는 중...</div>
+    </section>
+  </div>
+
+  <script src="../assets/js/shared.js"></script>
+  <script>
+    let cards = [];
+    let dLikes = [];
+    let dComments = [];
+
+    function onFilterModeChange() {
+      const mode = document.getElementById("dFilterMode").value;
+      document.getElementById("dYearBox").classList.toggle("hidden", mode !== "YEAR");
+      document.getElementById("dClassBox").classList.toggle("hidden", mode !== "CLASS");
+      renderDreamGallery();
+    }
+
+    async function loadDreamData() {
+      try {
+        cards = await sb.select("dream_school_cards", "order=created_at.desc");
+        dLikes = await sb.select("dream_school_likes");
+        dComments = await sb.select("dream_school_comments", "order=created_at.asc");
+
+        const years = Array.from(new Set(cards.map(c => Number(c.year || new Date(c.created_at).getFullYear())))).sort((a, b) => b - a);
+        const ySel = document.getElementById("dYearSelect");
+        ySel.innerHTML = `<option value="ALL">전체 연도</option>` + years.map(y => `<option value="${y}">${y}년</option>`).join("");
+
+        renderDreamGallery();
+      } catch (e) {
+        document.getElementById("dreamGrid").innerHTML = `<p style="color:var(--muted)">카드를 불러오지 못했습니다: ${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    function renderDreamGallery() {
+      const mode = document.getElementById("dFilterMode").value;
+      const ySel = document.getElementById("dYearSelect").value;
+      const cSel = document.getElementById("dClassSelect").value;
+      const actor = getClientActorKey();
+      const canTeacherDelete = sb.isTeacherAdmin();
+
+      let list = cards.map(c => {
+        const likesCount = dLikes.filter(l => l.card_id === c.id).length;
+        const commentsCount = dComments.filter(cm => cm.card_id === c.id).length;
+        return { ...c, likesCount, commentsCount };
+      });
+
+      if (mode === "YEAR" && ySel && ySel !== "ALL") {
+        list = list.filter(c => String(c.year || new Date(c.created_at).getFullYear()) === ySel);
+      }
+      if (mode === "CLASS" && cSel && cSel !== "ALL") {
+        list = list.filter(c => c.class_name === cSel);
+      }
+      if (mode === "EMPATHY") {
+        list.sort((a, b) => b.likesCount - a.likesCount);
+      } else if (mode === "POPULAR") {
+        list.sort((a, b) => b.commentsCount - a.commentsCount);
+      }
+
+      const grid = document.getElementById("dreamGrid");
+      if (!list.length) {
+        grid.innerHTML = `<p style="color:var(--muted);grid-column:1/-1">등록된 '내가 꿈꾸는 고등학교' 카드가 없습니다.</p>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(c => {
+        const yr = c.year || new Date(c.created_at).getFullYear();
+        const iEmpathized = dLikes.some(l => l.card_id === c.id && l.liker_key === actor);
+        const cardComments = dComments.filter(cm => cm.card_id === c.id);
+
+        return `
+          <div class="dream-card">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+                <span class="pill">${yr}년 · ${escapeHtml(c.class_name)} · ${escapeHtml(c.group_name)}</span>
+                ${canTeacherDelete ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteDreamCard('${c.id}')">교사 삭제</button>` : ""}
+              </div>
+              <h3 style="margin:4px 0;font-size:17px">꿈꾸는 고교: ${escapeHtml(c.dream_school)}</h3>
+              <p style="margin:0 0 8px;font-size:13.5px;white-space:pre-line">${escapeHtml(c.reflection_text)}</p>
+              <div style="font-size:12px;color:var(--muted)">작성: ${escapeHtml(c.author_label)}</div>
+            </div>
+
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px;margin-bottom:8px">
+                <button type="button" class="btn ${iEmpathized ? "btn-accent" : "btn-outline"} btn-sm" onclick="toggleEmpathy('${c.id}')">
+                  💜 공감 (${c.likesCount})
+                </button>
+                <span style="font-size:12px;color:var(--muted)">댓글 ${c.commentsCount}</span>
+              </div>
+
+              <div class="card-soft" style="padding:8px 10px;max-height:125px;overflow-y:auto;margin-bottom:8px;font-size:12.5px">
+                ${cardComments.length ? cardComments.map(cm => `
+                  <div class="cmt-item">
+                    <span><b>${escapeHtml(cm.author_label)}:</b> ${escapeHtml(cm.comment_text)}</span>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px;font-size:11px" onclick="cancelComment('${cm.id}')" title="댓글 취소">취소</button>
+                  </div>
+                `).join("") : `<span style="color:var(--muted)">댓글이 없습니다.</span>`}
+              </div>
+
+              <div style="display:flex;gap:6px">
+                <input type="text" id="dc_${c.id}" placeholder="응원 댓글 입력" style="padding:6px 10px;font-size:12.5px" />
+                <button type="button" class="btn btn-primary btn-sm" onclick="addDreamComment('${c.id}')">등록</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleEmpathy(cardId) {
+      const actor = getClientActorKey();
+      const existing = dLikes.find(l => l.card_id === cardId && l.liker_key === actor);
+      try {
+        if (existing) await sb.delete("dream_school_likes", `id=eq.${encodeURIComponent(existing.id)}`);
+        else await sb.insert("dream_school_likes", { card_id: cardId, liker_key: actor });
+        await loadDreamData();
+      } catch (e) {
+        alert("공감 처리 오류: " + e.message);
+      }
+    }
+
+    async function addDreamComment(cardId) {
+      const s = getCurrentStudentSession();
+      const inp = document.getElementById(`dc_${cardId}`);
+      const txt = inp?.value.trim();
+      if (!txt) return;
+      try {
+        await sb.insert("dream_school_comments", {
+          card_id: cardId,
+          author_label: s?.displayLabel || "친구",
+          comment_text: txt
+        });
+        await loadDreamData();
+      } catch (e) {
+        alert("댓글 등록 오류: " + e.message);
+      }
+    }
+
+    async function cancelComment(commentId) {
+      try {
+        await sb.delete("dream_school_comments", `id=eq.${encodeURIComponent(commentId)}`);
+        showToast("댓글이 취소되었습니다.");
+        await loadDreamData();
+      } catch (e) {
+        alert("댓글 취소 오류: " + e.message);
+      }
+    }
+
+    async function deleteDreamCard(cardId) {
+      if (!sb.isTeacherAdmin()) {
+        alert("교사 관리자 계정으로 로그인해야 삭제할 수 있습니다.");
+        return;
+      }
+      if (!confirm("이 카드를 삭제할까요?")) return;
+      try {
+        await sb.delete("dream_school_cards", `id=eq.${encodeURIComponent(cardId)}`);
+        showToast("카드가 삭제되었습니다.");
+        await loadDreamData();
+      } catch (e) {
+        alert("카드 삭제 오류: " + e.message);
+      }
+    }
+
+    loadDreamData();
+    setInterval(loadDreamData, 8000);
+  </script>
+</body>
+</html>

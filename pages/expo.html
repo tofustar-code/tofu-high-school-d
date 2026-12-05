@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>고등학교 탐구관 · 두부쌤 진로여행</title>
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <style>
+    .filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+    .expo-card {
+      border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: #fff;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .comment-box { max-height: 120px; overflow-y: auto; background: var(--surface-soft); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="top-nav">
+      <div class="brand-group">
+        <img src="../assets/dubu-teacher.png" alt="두부쌤" class="dubu-avatar" />
+        <div>
+          <h1 class="brand-title">🏛️ 고등학교 탐구관</h1>
+          <p class="brand-sub">선배들과 친구들이 추천하는 고등학교 탐구 카드를 살펴보고, 좋아요(❤️)와 댓글을 남겨보세요!</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="../index.html" class="btn btn-outline btn-sm">← 모둠 활동실</a>
+        <a href="hot-schools.html" class="btn btn-outline btn-sm">🔥 요즘 뜨는 고등학교</a>
+        <a href="dream-schools.html" class="btn btn-outline btn-sm">💭 내가 꿈꾸는 고등학교</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <div class="filter-row">
+        <div>
+          <label class="lbl" for="fYear">연도별</label>
+          <select id="fYear" onchange="renderExpoList()"><option value="ALL">전체 연도</option></select>
+        </div>
+        <div>
+          <label class="lbl" for="fClass">반별 (1반 ~ 6반)</label>
+          <select id="fClass" onchange="renderExpoList()">
+            <option value="ALL">전체 반</option>
+            <option value="1반">1반</option>
+            <option value="2반">2반</option>
+            <option value="3반">3반</option>
+            <option value="4반">4반</option>
+            <option value="5반">5반</option>
+            <option value="6반">6반</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="fType">고교 유형별</label>
+          <select id="fType" onchange="renderExpoList()">
+            <option value="ALL">전체 유형</option>
+            <option value="특목고">특목고</option>
+            <option value="마이스터고">마이스터고</option>
+            <option value="특성화고">특성화고</option>
+            <option value="일반고">일반고</option>
+            <option value="자사고">자사고</option>
+          </select>
+        </div>
+        <div style="align-self:flex-end">
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadExpoData()">↻ 새로고침</button>
+        </div>
+      </div>
+
+      <div id="expoGrid" class="grid-3">불러오는 중...</div>
+    </section>
+  </div>
+
+  <script src="../assets/js/shared.js"></script>
+  <script>
+    let reports = [];
+    let likes = [];
+    let comments = [];
+
+    function normalizeSchoolType(raw) {
+      const t = String(raw || "");
+      if (t.includes("특목")) return "특목고";
+      if (t.includes("마이스터")) return "마이스터고";
+      if (t.includes("특성화")) return "특성화고";
+      if (t.includes("자사")) return "자사고";
+      return "일반고";
+    }
+
+    async function loadExpoData() {
+      try {
+        reports = await sb.select("expo_reports", "order=year.desc,created_at.desc");
+        likes = await sb.select("expo_likes");
+        comments = await sb.select("expo_comments", "order=created_at.asc");
+
+        const years = Array.from(new Set(reports.map(r => Number(r.year || new Date(r.created_at).getFullYear())))).sort((a, b) => b - a);
+        const ySel = document.getElementById("fYear");
+        const curY = ySel.value;
+        ySel.innerHTML = `<option value="ALL">전체 연도</option>` + years.map(y => `<option value="${y}">${y}년</option>`).join("");
+        if (years.map(String).includes(curY)) ySel.value = curY;
+
+        renderExpoList();
+      } catch (e) {
+        document.getElementById("expoGrid").innerHTML = `<p style="color:var(--muted)">탐구관 데이터를 불러오지 못했습니다: ${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    function renderExpoList() {
+      const yVal = document.getElementById("fYear").value;
+      const cVal = document.getElementById("fClass").value;
+      const tVal = document.getElementById("fType").value;
+      const actor = getClientActorKey();
+
+      const filtered = reports.filter(r => {
+        const yr = String(r.year || new Date(r.created_at).getFullYear());
+        const normType = normalizeSchoolType(r.school_type);
+        if (yVal !== "ALL" && yr !== yVal) return false;
+        if (cVal !== "ALL" && r.class_name !== cVal) return false;
+        if (tVal !== "ALL" && normType !== tVal) return false;
+        return true;
+      });
+
+      const grid = document.getElementById("expoGrid");
+      if (!filtered.length) {
+        grid.innerHTML = `<p style="color:var(--muted);grid-column:1/-1">선택한 조건에 맞는 고등학교 탐구 카드가 없습니다.</p>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(r => {
+        const yr = r.year || new Date(r.created_at).getFullYear();
+        const normType = normalizeSchoolType(r.school_type);
+        const rLikes = likes.filter(l => l.report_id === r.id);
+        const iLiked = rLikes.some(l => l.liker_key === actor);
+        const rComments = comments.filter(c => c.report_id === r.id);
+
+        return `
+          <div class="expo-card">
+            <div>
+              <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+                <span class="pill">${yr}년 · ${escapeHtml(r.class_name)} · ${escapeHtml(r.group_name)}</span>
+                <span class="pill pill-mint">${escapeHtml(normType)}</span>
+              </div>
+              <h3 style="margin:4px 0;font-size:17.5px">${escapeHtml(r.school_name)}</h3>
+              <p style="margin:0 0 8px;font-size:13px;color:var(--muted);white-space:pre-line">${escapeHtml(r.charm_points)}</p>
+              <div style="font-size:12px;color:var(--muted)">작성 모둠원: ${escapeHtml(r.authors || "")}</div>
+            </div>
+
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:8px;margin-bottom:8px">
+                <button type="button" class="btn ${iLiked ? "btn-accent" : "btn-outline"} btn-sm" onclick="toggleLike('${r.id}')">
+                  ❤️ 좋아요 (${rLikes.length})
+                </button>
+                <span style="font-size:12px;color:var(--muted)">댓글 ${rComments.length}</span>
+              </div>
+              <div class="comment-box">
+                ${rComments.length ? rComments.map(c => `<div style="margin-bottom:4px"><b>${escapeHtml(c.author_label)}:</b> ${escapeHtml(c.comment_text)}</div>`).join("") : `<span style="color:var(--muted)">첫 댓글을 남겨 보세요!</span>`}
+              </div>
+              <div style="display:flex;gap:6px">
+                <input type="text" id="ec_${r.id}" placeholder="응원 댓글 입력" style="padding:6px 10px;font-size:12.5px" />
+                <button type="button" class="btn btn-primary btn-sm" onclick="addComment('${r.id}')">등록</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleLike(reportId) {
+      const actor = getClientActorKey();
+      const existing = likes.find(l => l.report_id === reportId && l.liker_key === actor);
+      try {
+        if (existing) await sb.delete("expo_likes", `id=eq.${encodeURIComponent(existing.id)}`);
+        else await sb.insert("expo_likes", { report_id: reportId, liker_key: actor });
+        await loadExpoData();
+      } catch (e) {
+        alert("좋아요 처리 오류: " + e.message);
+      }
+    }
+
+    async function addComment(reportId) {
+      const s = getCurrentStudentSession();
+      const inp = document.getElementById(`ec_${reportId}`);
+      const txt = inp?.value.trim();
+      if (!txt) return;
+      try {
+        await sb.insert("expo_comments", {
+          report_id: reportId,
+          author_label: s?.displayLabel || "친구",
+          comment_text: txt
+        });
+        await loadExpoData();
+      } catch (e) {
+        alert("댓글 등록 오류: " + e.message);
+      }
+    }
+
+    loadExpoData();
+    setInterval(loadExpoData, 8000);
+  </script>
+</body>
+</html>

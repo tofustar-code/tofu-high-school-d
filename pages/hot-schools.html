@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>요즘 뜨는 고등학교 투표소 · 두부쌤 진로여행</title>
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <style>
+    .rank-bar { height: 10px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; margin-top: 6px; }
+    .rank-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="top-nav">
+      <div class="brand-group">
+        <img src="../assets/dubu-teacher.png" alt="두부쌤" class="dubu-avatar" />
+        <div>
+          <h1 class="brand-title">🔥 요즘 뜨는 고등학교 투표소</h1>
+          <p class="brand-sub">지금 가장 선호하고 관심 가는 고등학교에 투표하고 실시간 인기 순위를 확인해 보세요.</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="../index.html" class="btn btn-outline btn-sm">← 모둠 활동실</a>
+        <a href="expo.html" class="btn btn-outline btn-sm">🏛️ 고등학교 탐구관</a>
+        <a href="dream-schools.html" class="btn btn-outline btn-sm">💭 내가 꿈꾸는 고등학교</a>
+      </nav>
+    </header>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2 style="margin:0 0 12px;font-size:18px">선호 고등학교 투표하기</h2>
+        <div style="margin-bottom:10px">
+          <label class="lbl" for="hvClass">나의 반</label>
+          <select id="hvClass">
+            <option value="1반">1반</option>
+            <option value="2반">2반</option>
+            <option value="3반">3반</option>
+            <option value="4반">4반</option>
+            <option value="5반">5반</option>
+            <option value="6반">6반</option>
+          </select>
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="lbl" for="hvSchool">선호하는 고등학교명</label>
+          <input type="text" id="hvSchool" placeholder="예: OO고등학교" />
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="lbl" for="hvType">고교 유형</label>
+          <select id="hvType">
+            <option value="일반고">일반고</option>
+            <option value="특성화고">특성화고</option>
+            <option value="마이스터고">마이스터고</option>
+            <option value="특목고">특목고</option>
+            <option value="자사고">자사고</option>
+          </select>
+        </div>
+        <div style="margin-bottom:14px">
+          <label class="lbl" for="hvReason">한 줄 추천 이유</label>
+          <input type="text" id="hvReason" placeholder="예: 동아리 활동과 진로 연계가 좋아요" />
+        </div>
+        <button type="button" class="btn btn-primary" style="width:100%" onclick="submitHotVote()">🗳️ 이 고등학교에 투표하기</button>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h2 style="margin:0;font-size:18px">실시간 인기 고등학교 순위</h2>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadHotVotes()">↻ 새로고침</button>
+        </div>
+        <div id="hotRankingList">불러오는 중...</div>
+      </section>
+    </div>
+  </div>
+
+  <script src="../assets/js/shared.js"></script>
+  <script>
+    let allVotes = [];
+
+    async function loadHotVotes() {
+      try {
+        allVotes = await sb.select("hot_school_votes", "order=created_at.desc");
+        renderHotRanking();
+      } catch (e) {
+        document.getElementById("hotRankingList").innerHTML = `<p style="color:var(--muted)">투표 현황을 불러오지 못했습니다: ${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    function renderHotRanking() {
+      const box = document.getElementById("hotRankingList");
+      if (!allVotes.length) {
+        box.innerHTML = `<p style="color:var(--muted)">아직 투표가 없습니다. 첫 투표의 주인공이 되어 보세요!</p>`;
+        return;
+      }
+
+      const map = new Map();
+      allVotes.forEach(v => {
+        const key = v.school_name.trim();
+        if (!key) return;
+        if (!map.has(key)) {
+          map.set(key, { school_name: key, school_type: v.school_type || "일반고", count: 0, reasons: [] });
+        }
+        const item = map.get(key);
+        item.count += 1;
+        if (v.reason && item.reasons.length < 3) item.reasons.push(v.reason);
+      });
+
+      const sorted = Array.from(map.values()).sort((a, b) => b.count - a.count);
+      const topCount = sorted[0]?.count || 1;
+
+      box.innerHTML = sorted.map((item, idx) => {
+        const pct = Math.round((item.count / topCount) * 100);
+        return `
+          <div class="card-soft" style="margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div>
+                <span class="pill" style="margin-right:6px">${idx + 1}위</span>
+                <strong>${escapeHtml(item.school_name)}</strong>
+                <span class="pill pill-mint" style="margin-left:4px">${escapeHtml(item.school_type)}</span>
+              </div>
+              <strong style="color:var(--primary)">${item.count}표</strong>
+            </div>
+            <div class="rank-bar"><div class="rank-fill" style="width:${pct}%"></div></div>
+            ${item.reasons.length ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">이유: ${item.reasons.map(escapeHtml).join(" · ")}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function submitHotVote() {
+      const class_name = document.getElementById("hvClass").value;
+      const school_name = document.getElementById("hvSchool").value.trim();
+      const school_type = document.getElementById("hvType").value;
+      const reason = document.getElementById("hvReason").value.trim();
+      if (!school_name) {
+        alert("선호하는 고등학교명을 입력해 주세요.");
+        return;
+      }
+      const voter_key = getClientActorKey();
+      try {
+        await sb.upsert("hot_school_votes", {
+          voter_key,
+          class_name,
+          school_name,
+          school_type,
+          reason
+        }, "voter_key,school_name");
+        document.getElementById("hvSchool").value = "";
+        document.getElementById("hvReason").value = "";
+        showToast(`'${school_name}' 투표가 반영되었습니다!`);
+        await loadHotVotes();
+      } catch (e) {
+        alert("투표 실패: " + e.message);
+      }
+    }
+
+    (function init() {
+      const s = getCurrentStudentSession();
+      if (s && CLASSES.includes(s.className)) document.getElementById("hvClass").value = s.className;
+      loadHotVotes();
+      setInterval(loadHotVotes, 8000);
+    })();
+  </script>
+</body>
+</html>
