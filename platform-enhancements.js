@@ -150,7 +150,7 @@
       </div>
       <div class="dubu-v2-card" style="border:1px solid #fecaca;background:#fff7f7">
         <h4 style="font-weight:900;color:#991b1b">🧹 학급·모둠 데이터 초기화 (교사 전용)</h4>
-        <p class="dubu-v2-muted" style="margin:5px 0 10px">선택 학급 또는 6개 학급 전체의 학생 등록, 활동 진척, 모둠 예시 기록, 평가·멘토 기록을 초기화합니다. 실제 삭제 전에 JSON 백업을 먼저 받습니다.</p>
+        <p class="dubu-v2-muted" style="margin:5px 0 10px">선택 학급 또는 6개 학급 전체의 학생 등록, 활동 진척, 모둠 예시 기록, 평가 기록을 초기화합니다. 실제 삭제 전에 JSON 백업을 먼저 받습니다.</p>
         <div class="dubu-v2-grid">
           <select id="dubuResetClass" style="padding:9px;border:1px solid #cbd5e1;border-radius:10px"><option value="">전체 6개 학급</option>${CLASS_NAMES.map(x=>`<option value="${x}">${x}</option>`).join('')}</select>
           <select id="dubuResetMode" style="padding:9px;border:1px solid #cbd5e1;border-radius:10px"><option value="demo">초기화 후 예시 데이터 다시 넣기</option><option value="empty">완전히 비우기</option></select>
