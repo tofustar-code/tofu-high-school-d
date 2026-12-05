@@ -159,6 +159,12 @@
     let posterState = null;
     let pollTimer = null;
 
+    function formatNameOnly(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      return s.replace(/^\d+\s*번\s*/, "").trim() || s;
+    }
+
     function getSession() {
       return getCurrentStudentSession();
     }
@@ -410,7 +416,7 @@ function parseLeaderStepFromRoom(room) {
       const membersBadges = roomMembers.length
         ? roomMembers.map(m => {
             const isLdr = (m.role || "").includes("모둠장");
-            return `<span class="pill ${isLdr ? "pill-accent" : "pill-mint"}">${isLdr ? "👑 " : "✓ 참여 · "}${escapeHtml(m.student_no)} ${escapeHtml(m.student_name)} (${escapeHtml(m.role || "모둠원")})</span>`;
+            return `<span class="pill ${isLdr ? "pill-accent" : "pill-mint"}">${isLdr ? "👑 " : "✓ 참여 · "}${escapeHtml(formatNameOnly(m.student_name || m.student_no))} (${escapeHtml(m.role || "모둠원")})</span>`;
           }).join(" ")
         : `<span style="font-size:13px;color:var(--muted)">'등록 완료'를 누르면 우리 모둠원 참여 현황이 여기에 표시됩니다.</span>`;
 
@@ -854,7 +860,7 @@ function parseLeaderStepFromRoom(room) {
       try {
         await sb.insert("group_opinions", {
           room_key: rk,
-          author_label: s.displayLabel,
+          author_label: formatNameOnly(s.studentName || s.displayLabel),
           school_name,
           school_type,
           reason
@@ -930,7 +936,7 @@ function parseLeaderStepFromRoom(room) {
       const s = getSession() || { displayLabel: "학생" };
       const selectedSchool = roomState?.selected_school_name || "";
       const selectedType = roomState?.selected_school_type || "일반고";
-      const autoCombined = roomNotes.map(n => `[${n.author_label}] ${n.content}`).join("\n");
+      const autoCombined = roomNotes.map(n => `[${formatNameOnly(n.author_label)}] ${n.content}`).join("\n");
       const isCompleted = !!(roomState && roomState.completed_by);
 
       return `
@@ -1006,7 +1012,7 @@ function parseLeaderStepFromRoom(room) {
       try {
         await sb.insert("group_research_notes", {
           room_key: rk,
-          author_label: s.displayLabel,
+          author_label: formatNameOnly(s.studentName || s.displayLabel),
           category: "매력 포인트 & 추천 이유",
           content: txt
         });
@@ -1038,8 +1044,8 @@ function parseLeaderStepFromRoom(room) {
         return;
       }
       const authors = roomMembers.length
-        ? roomMembers.map(m => `${m.student_no} ${m.student_name}`).join(", ")
-        : s.displayLabel;
+        ? roomMembers.map(m => formatNameOnly(m.student_name || m.student_no)).join(", ")
+        : formatNameOnly(s.displayLabel || s.studentName);
       try {
         await sb.upsert("expo_reports", {
           room_key: rk,
@@ -1112,7 +1118,7 @@ function parseLeaderStepFromRoom(room) {
                   </div>
                   <h3 style="margin:4px 0;font-size:17px">${escapeHtml(rep.school_name)}</h3>
                   <p style="margin:0 0 8px;font-size:13px;color:var(--muted);white-space:pre-line">${escapeHtml(rep.charm_points)}</p>
-                  <div style="font-size:12px;color:var(--muted)">작성: ${escapeHtml(rep.authors)}</div>
+                  <div style="font-size:12px;color:var(--muted)">작성: ${escapeHtml(formatNameOnly(rep.authors))}</div>
                 </div>
                 <div>
                   <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;margin-bottom:8px">
@@ -1122,7 +1128,7 @@ function parseLeaderStepFromRoom(room) {
                     <span style="font-size:12px;color:var(--muted)">댓글 ${comments.length}개</span>
                   </div>
                   <div style="max-height:110px;overflow-y:auto;margin-bottom:6px;font-size:12.5px">
-                    ${comments.map(c => `<div style="margin-bottom:3px"><b>${escapeHtml(c.author_label)}:</b> ${escapeHtml(c.comment_text)}</div>`).join("")}
+                    ${comments.map(c => `<div style="margin-bottom:3px"><b>${escapeHtml(formatNameOnly(c.author_label))}:</b> ${escapeHtml(c.comment_text)}</div>`).join("")}
                   </div>
                   <div style="display:flex;gap:6px">
                     <input type="text" id="cmtInput_${rep.id}" placeholder="이 학교는 이런 점이 좋아요." style="padding:6px 10px;font-size:12.5px" />
@@ -1193,12 +1199,12 @@ function parseLeaderStepFromRoom(room) {
       if (expoReport && expoReport.charm_points) return String(expoReport.charm_points).trim();
       const charmNotes = roomNotes.filter(n => n.category === "매력 포인트 & 추천 이유");
       const srcList = charmNotes.length ? charmNotes : roomNotes;
-      return srcList.map(n => `[${n.author_label}] ${n.content}`).join("\n").trim();
+      return srcList.map(n => `[${formatNameOnly(n.author_label)}] ${n.content}`).join("\n").trim();
     }
 
     function getStep5GroupAdvantagesText() {
       const advNotes = roomNotes.filter(n => n.category === "모둠이 찾은 장점");
-      return advNotes.map(n => `[${n.author_label}] ${n.content}`).join("\n").trim();
+      return advNotes.map(n => `[${formatNameOnly(n.author_label)}] ${n.content}`).join("\n").trim();
     }
 
     function generateRandomPosterTitle(school, reasonText) {
@@ -1343,7 +1349,7 @@ function parseLeaderStepFromRoom(room) {
       try {
         await sb.insert("group_research_notes", {
           room_key: rk,
-          author_label: s.displayLabel,
+          author_label: formatNameOnly(s.studentName || s.displayLabel),
           category: "모둠이 찾은 장점",
           content: txt
         });
@@ -1543,7 +1549,7 @@ function parseLeaderStepFromRoom(room) {
             room_key: rk,
             class_name: s.className,
             group_name: s.groupName,
-            author_label: s.displayLabel,
+            author_label: formatNameOnly(s.studentName || s.displayLabel),
             self_score,
             group_score,
             self_review,
@@ -1557,7 +1563,7 @@ function parseLeaderStepFromRoom(room) {
           year: new Date().getFullYear(),
           class_name: s.className,
           group_name: s.groupName,
-          author_label: s.displayLabel,
+          author_label: formatNameOnly(s.studentName || s.displayLabel),
           dream_school,
           reflection_text
         });
@@ -1624,7 +1630,7 @@ function parseLeaderStepFromRoom(room) {
           year: new Date().getFullYear(),
           class_name: s?.className || "1반",
           group_name: s?.groupName || "1모둠",
-          author_label: s?.displayLabel || "학생",
+          author_label: formatNameOnly(s?.studentName || s?.displayLabel) || "학생",
           dream_school,
           reflection_text
         });
@@ -1774,7 +1780,7 @@ function parseLeaderStepFromRoom(room) {
             const membersBadges = roomMembers.length
               ? roomMembers.map(m => {
                   const isLdr = (m.role || "").includes("모둠장");
-                  return `<span class="pill ${isLdr ? "pill-accent" : "pill-mint"}">${isLdr ? "👑 " : "✓ 참여 · "}${escapeHtml(m.student_no)} ${escapeHtml(m.student_name)} (${escapeHtml(m.role || "모둠원")})</span>`;
+                  return `<span class="pill ${isLdr ? "pill-accent" : "pill-mint"}">${isLdr ? "👑 " : "✓ 참여 · "}${escapeHtml(formatNameOnly(m.student_name || m.student_no))} (${escapeHtml(m.role || "모둠원")})</span>`;
                 }).join(" ")
               : `<span style="font-size:13px;color:var(--muted)">'등록 완료'를 누르면 우리 모둠원 참여 현황이 여기에 표시됩니다.</span>`;
             const listEl = document.getElementById("step1MemberList");
