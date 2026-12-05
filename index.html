@@ -1745,11 +1745,6 @@ function parseLeaderStepFromRoom(room) {
       }
     }
 
-    // 즉시 1단계 화면부터 렌더한 뒤 백그라운드에서 DB 동기화
-    currentStep = 1;
-    renderStepBar();
-    renderCurrentStep();
-
     let syncInFlight = false;
     let lastFormInteractionAt = 0;
 
@@ -1805,10 +1800,21 @@ function parseLeaderStepFromRoom(room) {
       if (!document.hidden && !isUserEditingForm()) fastSyncTick();
     });
 
-    (async function boot() {
-      await checkSupabaseConnection();
-      await refreshAllData();
+    try {
+      currentStep = 1;
+      renderStepBar();
       renderCurrentStep();
+    } catch (e) {
+      const st = document.getElementById("stepStage");
+      if (st) st.innerHTML = renderStep1();
+    }
+
+    (async function boot() {
+      try {
+        await checkSupabaseConnection();
+        await refreshAllData();
+        if (!isUserEditingForm()) renderCurrentStep();
+      } catch (e) {}
       pollTimer = setInterval(fastSyncTick, 2000);
     })();
   </script>
