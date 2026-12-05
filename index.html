@@ -1547,18 +1547,47 @@ function getLeaderUnlockedStep() {
     renderStepBar();
     renderCurrentStep();
 
+    let syncInFlight = false;
+
+    async function fastSyncTick() {
+      if (syncInFlight) return;
+      syncInFlight = true;
+      try {
+        await refreshAllData();
+        const active = document.activeElement;
+        const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+        if (!typing) {
+          renderCurrentStep();
+        } else {
+          renderStepBar();
+          if (currentStep === 1) {
+            const membersBadges = roomMembers.length
+              ? roomMembers.map(m => {
+                  const isLdr = (m.role || "").includes("모둠장");
+                  return `<span class="pill ${isLdr ? "pill-accent" : "pill-mint"}">${isLdr ? "👑 " : "✓ 참여 · "}${escapeHtml(m.student_no)} ${escapeHtml(m.student_name)} (${escapeHtml(m.role || "모둠원")})</span>`;
+                }).join(" ")
+              : `<span style="font-size:13px;color:var(--muted)">'등록 완료'를 누르면 우리 모둠원 참여 현황이 여기에 표시됩니다.</span>`;
+            const listEl = document.getElementById("step1MemberList");
+            if (listEl) listEl.innerHTML = membersBadges;
+          }
+        }
+      } finally {
+        syncInFlight = false;
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) fastSyncTick();
+    });
+    window.addEventListener("focus", () => {
+      fastSyncTick();
+    });
+
     (async function boot() {
       await checkSupabaseConnection();
       await refreshAllData();
       renderCurrentStep();
-      pollTimer = setInterval(async () => {
-        const active = document.activeElement;
-        const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
-        if (!typing) {
-          await refreshAllData();
-          renderCurrentStep();
-        }
-      }, 6000);
+      pollTimer = setInterval(fastSyncTick, 2000);
     })();
   </script>
 </body>
