@@ -11,6 +11,9 @@
   const CLASS_NAMES = ['1반','2반','3반','4반','5반','6반'];
   const style = document.createElement('style');
   style.textContent = `
+  #dubuMentorFab{position:fixed;right:18px;bottom:92px;z-index:70;border:0;border-radius:999px;background:#4f46e5;color:white;padding:10px 16px;box-shadow:0 8px 24px #312e8150;font-weight:800}
+  #dubuMentorPanel{position:fixed;right:16px;bottom:148px;z-index:71;width:min(390px,calc(100vw - 32px));max-height:72vh;overflow:auto;background:white;border:1px solid #e2e8f0;border-radius:22px;box-shadow:0 20px 60px #0f172a30;padding:16px}
+  #dubuMentorPanel[hidden]{display:none}
   .dubu-v2-card{background:white;border:1px solid #e2e8f0;border-radius:18px;padding:16px}
   .dubu-v2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
   .dubu-v2-kpi{background:#f8fafc;border-radius:14px;padding:12px}
@@ -21,75 +24,49 @@
   `;
   document.head.appendChild(style);
 
-  function installStudentFlow() {
-    if ($('#dubuStudentFlow')) return;
-    const home = $('#view-home');
-    if (!home) return;
-    const section = document.createElement('section');
-    section.id = 'dubuStudentFlow';
-    section.className = 'dubu-v2-card';
-    section.style.cssText = 'margin-bottom:18px;border:1px solid #c7d2fe;background:linear-gradient(135deg,#eef2ff,#ffffff);padding:18px';
-    section.innerHTML = `
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-        <div style="width:42px;height:42px;border-radius:14px;background:#4f46e5;color:white;display:grid;place-items:center;font-size:22px">🧭</div>
-        <div><h2 style="font-size:20px;font-weight:900;color:#1e1b4b">오늘의 진로 탐구, 순서대로 시작해요</h2>
-        <p class="dubu-v2-muted">아래 4단계만 차례대로 진행하면 됩니다.</p></div>
+  function installMentor() {
+    if ($('#dubuMentorFab')) return;
+    const fab=document.createElement('button'); fab.id='dubuMentorFab'; fab.textContent='💬 서여진 진로 멘토';
+    const panel=document.createElement('section'); panel.id='dubuMentorPanel'; panel.hidden=true;
+    panel.innerHTML=`
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+        <img src="./assets/seoyeojin.webp" alt="서여진 진로 멘토" style="width:76px;height:88px;object-fit:contain;border-radius:14px;background:#fff1f2">
+        <div><b style="font-size:18px">서여진</b><div class="dubu-v2-muted">너의 관심과 강점을 함께 발견하는 AI 진로 멘토</div></div>
+        <button id="dubuMentorClose" aria-label="닫기" style="margin-left:auto;border:0;background:#f1f5f9;border-radius:9px;padding:7px">✕</button>
       </div>
-      <div class="dubu-v2-grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-bottom:16px">
-        <button type="button" data-flow-step="1" style="text-align:left;background:white;border:1px solid #c7d2fe;border-radius:14px;padding:12px;cursor:pointer"><b style="display:block;color:#4338ca">① 학급 등록</b><span class="dubu-v2-muted">학급·닉네임·접속 코드</span></button>
-        <button type="button" data-flow-step="2" style="text-align:left;background:white;border:1px solid #e2e8f0;border-radius:14px;padding:12px;cursor:pointer"><b style="display:block;color:#4338ca">② 모둠 선택</b><span class="dubu-v2-muted">우리 반과 모둠 확인</span></button>
-        <button type="button" data-flow-step="3" style="text-align:left;background:white;border:1px solid #e2e8f0;border-radius:14px;padding:12px;cursor:pointer"><b style="display:block;color:#4338ca">③ 고등학교 탐구</b><span class="dubu-v2-muted">자료 조사와 보고서 작성</span></button>
-        <button type="button" data-flow-step="4" style="text-align:left;background:white;border:1px solid #e2e8f0;border-radius:14px;padding:12px;cursor:pointer"><b style="display:block;color:#4338ca">④ 작품 둘러보기</b><span class="dubu-v2-muted">탐구관에서 친구 작품 보기</span></button>
+      <div id="dubuStudentJoin" class="dubu-v2-card" style="margin:8px 0">
+        <b>학급 참여 등록</b><p class="dubu-v2-muted">교사가 안내한 학급과 접속 코드를 입력하세요. 닉네임만 사용하고 실명·연락처는 입력하지 마세요.</p>
+        <select id="dubuJoinClass" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:6px 0"><option value="">학급 선택</option>${CLASS_NAMES.map(x=>`<option>${x}</option>`).join('')}</select>
+        <input id="dubuJoinAlias" maxlength="30" placeholder="별칭(닉네임)" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0">
+        <input id="dubuJoinCode" type="password" autocomplete="off" placeholder="학급 접속 코드" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0">
+        <button id="dubuJoinBtn" class="dubu-v2-btn" style="width:100%;margin-top:6px;background:#0f766e">학급 등록</button>
+        <div id="dubuJoinStatus" class="dubu-v2-muted" style="margin-top:6px"></div>
       </div>
-      <div id="dubuStudentJoin" style="background:white;border:1px solid #e2e8f0;border-radius:14px;padding:14px">
-        <b style="font-size:15px">1단계. 학급 등록</b>
-        <p class="dubu-v2-muted" style="margin:4px 0 10px">선생님이 알려준 학급과 접속 코드를 입력하세요. 실명 대신 닉네임을 사용합니다.</p>
-        <div class="dubu-v2-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
-          <select id="dubuJoinClass" aria-label="학급 선택" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px"><option value="">학급 선택</option>${CLASS_NAMES.map(x=>`<option>${x}</option>`).join('')}</select>
-          <input id="dubuJoinAlias" maxlength="20" placeholder="닉네임 (2~20자)" aria-label="닉네임" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px">
-          <input id="dubuJoinCode" type="password" autocomplete="off" placeholder="학급 접속 코드" aria-label="학급 접속 코드" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px">
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
-          <button id="dubuJoinBtn" class="dubu-v2-btn" style="background:#0f766e;padding:11px 18px">학급 등록하기</button>
-          <span id="dubuJoinStatus" class="dubu-v2-muted" role="status" aria-live="polite"></span>
-        </div>
-      </div>
-      <p class="dubu-v2-muted" style="margin-top:10px">※ 등록 후 ② 모둠 선택 → ③ 탐구 보고서 작성 순서로 진행하세요. 개인정보(실명·연락처)는 입력하지 마세요.</p>`;
-    home.prepend(section);
-    $('#dubuJoinBtn').onclick = joinClass;
-    section.querySelectorAll('[data-flow-step]').forEach(btn => btn.addEventListener('click', () => {
-      const step = btn.getAttribute('data-flow-step');
-      const target = step === '1' ? $('#dubuStudentJoin')
-        : step === '2' ? $('#homeClassSelector')
-        : step === '3' ? $('#reportSchoolName')
-        : null;
-      if (step === '4') { window.navigateTo?.('gallery'); return; }
-      if (target) {
-        target.scrollIntoView({behavior:'smooth',block:'center'});
-        if (step === '1') $('#dubuJoinClass')?.focus({preventScroll:true});
-      }
-    }));
+      <p class="dubu-v2-muted">개인정보는 입력하지 말고, 관심 분야와 고민을 중심으로 질문해 주세요.</p>
+      <div id="dubuMentorReply" class="dubu-v2-card" style="min-height:92px;margin:10px 0;white-space:pre-wrap">안녕! 나는 서여진이야. 좋아하는 과목, 즐거웠던 활동, 궁금한 직업부터 이야기해 볼까?</div>
+      <textarea id="dubuMentorQuestion" rows="3" placeholder="예: 그림 그리기와 생명과학을 좋아해. 어떤 진로를 탐색하면 좋을까?" style="width:100%;border:1px solid #cbd5e1;border-radius:12px;padding:10px"></textarea>
+      <button id="dubuMentorAsk" class="dubu-v2-btn" style="width:100%;margin-top:8px">서여진에게 질문하기</button>
+      <div class="dubu-v2-muted" style="margin-top:8px">AI 답변은 진로 탐색을 돕는 참고 정보이며, 최종 선택은 다양한 경험과 상담을 통해 결정해요.</div>`;
+    document.body.append(fab,panel);
+    fab.onclick=()=>panel.hidden=!panel.hidden;
+    $('#dubuMentorClose').onclick=()=>panel.hidden=true;
+    $('#dubuMentorAsk').onclick=askMentor;
+    $('#dubuJoinBtn').onclick=joinClass;
   }
 
   async function joinClass(){
     const c=client(), status=$('#dubuJoinStatus'), class_name=$('#dubuJoinClass').value, join_code=$('#dubuJoinCode').value, student_alias=$('#dubuJoinAlias').value.trim();
     if(!c){status.textContent='데이터베이스 연결을 확인해 주세요.';return;}
-    if(!class_name||join_code.length<6||student_alias.length<2||student_alias.length>20){status.textContent='학급, 접속 코드(6자 이상), 닉네임(2~20자)을 확인해 주세요.';return;}
+    if(!class_name||join_code.length<6){status.textContent='학급과 접속 코드(6자 이상)를 입력해 주세요.';return;}
     const btn=$('#dubuJoinBtn');btn.disabled=true;btn.textContent='등록 중…';
     try{
       let {data:{session}}=await c.auth.getSession();
       if(!session){const {data,error}=await c.auth.signInAnonymously();if(error)throw error;session=data.session;}
-      const {data,error}=await c.rpc('dubu_student_join_class',{
-        p_class_name:class_name,
-        p_join_code:join_code,
-        p_student_alias:student_alias
-      });
+      const {data,error}=await c.functions.invoke('join-class',{body:{class_name,join_code,student_alias}});
       if(error)throw error;
-      if(!data?.success || !data?.class_id) throw new Error('가입 결과를 확인하지 못했습니다.');
       localStorage.setItem('dubu_v2_class_id',data.class_id);
-      localStorage.setItem('dubu_v2_class_name',data.class_name || class_name);
-      localStorage.setItem('dubu_v2_student_alias',data.student_alias || student_alias);
-      status.textContent=class_name+' 학급 등록 완료! 이제 2단계 모둠 선택으로 이동하세요.';
+      localStorage.setItem('dubu_v2_class_name',class_name);
+      status.textContent=class_name+' 학급 등록이 완료되었습니다. 이제 서여진에게 질문할 수 있어요.';
       $('#dubuJoinCode').value='';
       await saveStudentProgress();
     }catch(e){status.textContent='등록 실패: '+(e.message||e);}
@@ -108,29 +85,69 @@
     },{onConflict:'class_id,activity_key,student_id'});
     if(error) console.warn('progress sync:',error.message);
   }
+  async function askMentor(){
+    const q=$('#dubuMentorQuestion')?.value.trim();
+    if(!q) return bridge().toast?.('질문을 입력해 주세요.');
+    const out=$('#dubuMentorReply'), btn=$('#dubuMentorAsk');
+    btn.disabled=true; btn.textContent='생각하는 중…';
+    try{
+      const c=client();
+      if(!c) throw new Error('Supabase 연결을 확인해 주세요.');
+      const {data:{session}}=await c.auth.getSession();
+      if(!session || !localStorage.getItem('dubu_v2_class_id')) throw new Error('먼저 서여진 패널에서 학급 참여 등록을 완료해 주세요.');
+      const {data,error}=await c.functions.invoke('career-mentor',{body:{question:q}});
+      if(error) throw error;
+      out.textContent=data?.answer || '답변을 가져오지 못했어요. 질문을 조금 바꾸어 다시 시도해 주세요.';
+    }catch(e){
+      out.textContent='AI 멘토 서버가 아직 연결되지 않았거나 인증이 필요해요.\n\n교사용 배포 안내의 career-mentor 함수와 OPENAI_API_KEY 설정을 확인해 주세요.\n\n질문 예시: "'+q+'"';
+    }finally{btn.disabled=false;btn.textContent='서여진에게 질문하기';}
+  }
+
   function collectLocalProgress(){
     const state=bridge().getState?.()||{};
-    const raw=state.groups||{};
-    const allGroups=Array.isArray(raw)?raw:Object.values(raw);
-    const selectedClass=localStorage.getItem('dubu_v2_class_name')||'';
-    const groups=selectedClass
-      ? allGroups.filter(g=>(g.className||g.class_name||g.class||'')===selectedClass)
-      : allGroups;
+    const groups=Array.isArray(state.groups)?state.groups:[];
     const students=new Set(), classes=new Set(), done=[];
     groups.forEach(g=>{
       const cls=g.className||g.class_name||g.class||'미분류';
       classes.add(cls);
       const members=Array.isArray(g.members)?g.members:[];
       members.forEach(m=>students.add(m.studentId||m.name||JSON.stringify(m)));
-      if(g.completed||g.status==='completed'||g.exhibited) done.push(g);
+      if(g.completed||g.status==='completed') done.push(g);
     });
-    const participants=Array.isArray(state.participants)?state.participants:[];
-    participants
-      .filter(p=>!selectedClass||(p.className||p.class_name)===selectedClass)
-      .forEach(p=>students.add(p.id||p.studentId||p.student_id||p.name||JSON.stringify(p)));
     return {groups:groups.length,classes:classes.size,participants:students.size,completed:done.length};
   }
 
+
+  function installAchievementCenter(){
+    const home=$('#view-home'); if(!home || $('#dubuAchievementCenter')) return;
+    const card=document.createElement('section');card.id='dubuAchievementCenter';card.className='dubu-v2-card';
+    card.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <div><h3 style="font-size:20px;font-weight:900">🏅 나의 진로 탐험 성취</h3><p class="dubu-v2-muted">활동을 완료할수록 탐험 레벨과 배지가 쌓여요.</p></div>
+      <div id="dubuAchievementLevel" style="font-weight:900;color:#4338ca;background:#eef2ff;padding:8px 12px;border-radius:12px">Lv.1 새싹 탐험가</div></div>
+      <div class="dubu-v2-grid" style="margin-top:12px">
+      <div class="dubu-v2-kpi"><b id="dubuAchievementPoints">0P</b><span>탐험 포인트</span></div>
+      <div class="dubu-v2-kpi"><b id="dubuAchievementTasks">0/4</b><span>성취 미션</span></div>
+      </div><div id="dubuAchievementBadges" class="dubu-v2-grid" style="margin-top:10px"></div>
+      <p class="dubu-v2-muted" style="margin-top:8px">성취 기록은 현재 기기에 우선 저장됩니다. 학급 계정 연동 후 개인별 클라우드 기록으로 확장됩니다.</p>`;
+    const marker=home.querySelector(':scope > *:first-child'); if(marker)marker.after(card);else home.prepend(card);
+    renderAchievements();
+  }
+  function renderAchievements(){
+    const stats=collectLocalProgress();
+    const milestones=[
+      {id:'start',name:'첫 발걸음',desc:'첫 모둠 활동 시작',ok:stats.groups>=1,pts:10,ico:'🌱'},
+      {id:'team',name:'협력 탐험가',desc:'모둠 활동 3개 이상',ok:stats.groups>=3,pts:20,ico:'🤝'},
+      {id:'finish',name:'미션 완주',desc:'완료 활동 1개 이상',ok:stats.completed>=1,pts:30,ico:'🏁'},
+      {id:'explore',name:'진로 개척자',desc:'참여 인원 3명 이상',ok:stats.participants>=3,pts:40,ico:'🚀'}
+    ];
+    const earned=milestones.filter(x=>x.ok),points=earned.reduce((a,x)=>a+x.pts,0),level=1+Math.floor(points/40);
+    const names=['새싹 탐험가','호기심 탐험가','협력 탐험가','진로 개척자','꿈 설계자'];
+    const lv=$('#dubuAchievementLevel');if(lv)lv.textContent=`Lv.${level} ${names[Math.min(level-1,names.length-1)]}`;
+    const pt=$('#dubuAchievementPoints');if(pt)pt.textContent=points+'P';
+    const ts=$('#dubuAchievementTasks');if(ts)ts.textContent=earned.length+'/4';
+    const b=$('#dubuAchievementBadges');if(b)b.innerHTML=milestones.map(x=>`<div class="dubu-v2-kpi" style="opacity:${x.ok?1:.48}"><div style="font-size:24px">${x.ok?x.ico:'🔒'}</div><b style="font-size:14px">${esc(x.name)}</b><div class="dubu-v2-muted">${esc(x.desc)}</div><div class="dubu-v2-muted">${x.ok?'획득 완료':'도전 중'} · ${x.pts}P</div></div>`).join('');
+    try{localStorage.setItem('dubu_v2_achievements',JSON.stringify({points,level,earned:earned.map(x=>x.id),updated_at:new Date().toISOString()}));}catch(_){}
+  }
 
   function installTeacherBoard(){
     const body=$('#teacherDashboardBody');
@@ -150,7 +167,7 @@
       </div>
       <div class="dubu-v2-card" style="border:1px solid #fecaca;background:#fff7f7">
         <h4 style="font-weight:900;color:#991b1b">🧹 학급·모둠 데이터 초기화 (교사 전용)</h4>
-        <p class="dubu-v2-muted" style="margin:5px 0 10px">선택 학급 또는 6개 학급 전체의 학생 등록, 활동 진척, 모둠 예시 기록, 평가 기록을 초기화합니다. 실제 삭제 전에 JSON 백업을 먼저 받습니다.</p>
+        <p class="dubu-v2-muted" style="margin:5px 0 10px">선택 학급 또는 6개 학급 전체의 학생 등록, 활동 진척, 모둠 예시 기록, 평가·멘토 기록을 초기화합니다. 실제 삭제 전에 JSON 백업을 먼저 받습니다.</p>
         <div class="dubu-v2-grid">
           <select id="dubuResetClass" style="padding:9px;border:1px solid #cbd5e1;border-radius:10px"><option value="">전체 6개 학급</option>${CLASS_NAMES.map(x=>`<option value="${x}">${x}</option>`).join('')}</select>
           <select id="dubuResetMode" style="padding:9px;border:1px solid #cbd5e1;border-radius:10px"><option value="demo">초기화 후 예시 데이터 다시 넣기</option><option value="empty">완전히 비우기</option></select>
@@ -215,7 +232,7 @@
     const mode=$('#dubuResetMode').value;
     const scope=className || '전체 6개 학급';
     const phrase=className ? `초기화 ${className}` : '전체 초기화';
-    const typed=prompt(`주의: ${scope}의 학생 등록·모둠·활동 진행 및 평가 기록이 삭제됩니다.
+    const typed=prompt(`주의: ${scope}의 학생 등록·모둠/활동 진행·평가·멘토 기록이 삭제됩니다.
 복구할 수 없습니다.
 
 실행하려면 아래 문구를 그대로 입력하세요.
@@ -288,7 +305,8 @@ ${phrase}`);
   }
 
   function init(){
-    installStudentFlow();
+    installMentor();
+    installAchievementCenter();
     if(location.pathname.endsWith('teacher.html') || $('#teacherDashboardBody')) installTeacherBoard();
     setInterval(()=>{
       saveRecoverySnapshot();

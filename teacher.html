@@ -9,7 +9,8 @@
   <!-- Pretendard Font -->
   <link rel="stylesheet" as="style" crossorigin="" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <!-- Supabase JS v2 -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>\n  <script src="./config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
+  <script src="./config.js"></script>
   <!-- QR Code Generator Library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous"></script>
   <!-- JSZip Library (전체 파일 일괄 ZIP 압축 다운로드용) -->
@@ -2035,9 +2036,44 @@
     // ===========================================================
     // 필수 연동 상수 및 기본 분류 데이터 설정
     // ===========================================================
-    const SUPABASE_URL = "";
-    const SUPABASE_KEY = "";
-    const ADMIN_UID = (loadRuntimeConfig().adminUid || "");
+
+    // Supabase 설정은 config.js에서 읽고, 기존 브라우저 저장값은 호환성을 위해 유지합니다.
+    const RUNTIME_CFG_STORAGE_KEY = "hs_runtime_cfg_v1";
+    function loadRuntimeConfig() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(RUNTIME_CFG_STORAGE_KEY) || "{}");
+        return {
+          supabaseUrl: saved.supabaseUrl || window.DUBU_SUPABASE_URL || "",
+          supabaseKey: saved.supabaseKey || window.DUBU_SUPABASE_ANON_KEY || "",
+          adminUid: saved.adminUid || window.DUBU_ADMIN_UID || ""
+        };
+      } catch (_) {
+        return {
+          supabaseUrl: window.DUBU_SUPABASE_URL || "",
+          supabaseKey: window.DUBU_SUPABASE_ANON_KEY || "",
+          adminUid: window.DUBU_ADMIN_UID || ""
+        };
+      }
+    }
+    function saveRuntimeConfig(config) {
+      try {
+        const current = loadRuntimeConfig();
+        window.localStorage.setItem(RUNTIME_CFG_STORAGE_KEY, JSON.stringify({
+          supabaseUrl: String(config?.supabaseUrl || current.supabaseUrl).trim(),
+          supabaseKey: String(config?.supabaseKey || current.supabaseKey).trim(),
+          adminUid: String(config?.adminUid || current.adminUid).trim()
+        }));
+        return true;
+      } catch (e) {
+        console.error("런타임 설정 저장 실패:", e);
+        return false;
+      }
+    }
+
+    const _runtimeConfig = loadRuntimeConfig();
+    const SUPABASE_URL = (_runtimeConfig.supabaseUrl || "").trim();
+    const SUPABASE_KEY = (_runtimeConfig.supabaseKey || "").trim();
+    const ADMIN_UID = (_runtimeConfig.adminUid || "").trim();
 
     const STORAGE_KEY = "hs_career_platform_state_v2";
     const CLIENT_VOTER_KEY = "hs_client_votes_v2";
@@ -6870,5 +6906,6 @@ window.DUBU_PLATFORM_BRIDGE = {
 };
 </script>
 <script src="./platform-enhancements.js"></script>
-\n</body>
+
+</body>
 </html>
