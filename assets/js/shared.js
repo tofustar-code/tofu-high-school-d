@@ -9,7 +9,7 @@ const SITE_CONFIG = {
 
 const CLASSES = ["1반", "2반", "3반", "4반", "5반", "6반"];
 const GROUPS = ["1모둠", "2모둠", "3모둠", "4모둠", "5모둠"];
-const SCHOOL_TYPES = ["일반고", "특성화고", "마이스터고", "특목고", "자사고"];
+const SCHOOL_TYPES = ["일반고", "특성화고", "마이스터고", "특목고", "자사고", "기타"];
 
 class SupabaseClient {
   constructor(url, anonKey) {

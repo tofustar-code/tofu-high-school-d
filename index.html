@@ -669,7 +669,7 @@ function parseLeaderStepFromRoom(room) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
           <div>
             <h2 style="margin:0;font-size:clamp(18px, 1.9vw, 22px)">2단계 · 희망 고등학교 선정하기</h2>
-            <p style="margin:2px 0 0;font-size:13.5px;color:var(--muted)">모둠원 각자 희망 고등학교와 이유를 적고 투표해 주세요. 선정 시 3단계에 자동 반영됩니다.</p>
+            <p style="margin:2px 0 0;font-size:13.5px;color:var(--muted)">탐구 희망 고등학교는 '00고'가 아닌 '00고등학교' 등 정식 명칭으로 적어 주세요. 고교 유형은 자동 입력되며 분류가 어려우면 '기타'로 설정됩니다.</p>
           </div>
           <span class="pill">투표 ${voteRound}차</span>
         </div>
@@ -677,11 +677,11 @@ function parseLeaderStepFromRoom(room) {
         <div class="card-soft" style="margin-bottom:14px">
           <div class="grid-3" style="margin-bottom:10px">
             <div>
-              <label class="lbl" for="hopSchoolName">탐구 희망 고등학교명</label>
-              <input type="text" id="hopSchoolName" placeholder="예: OO고등학교" />
+              <label class="lbl" for="hopSchoolName">탐구 희망 고등학교명 (정식 명칭: 00고등학교)</label>
+              <input type="text" id="hopSchoolName" placeholder="예: OO고등학교 ('OO고' 대신 정식 명칭)" oninput="onHopSchoolNameInput()" onblur="normalizeHopSchoolNameOnBlur()" />
             </div>
             <div>
-              <label class="lbl" for="hopSchoolType">고교 유형</label>
+              <label class="lbl" for="hopSchoolType">고교 유형 (자동 입력)</label>
               <select id="hopSchoolType">
                 ${SCHOOL_TYPES.map(t => `<option value="${t}">${t}</option>`).join("")}
               </select>
@@ -726,15 +726,74 @@ function parseLeaderStepFromRoom(room) {
       `;
     }
 
+    function inferSchoolTypeFromName(name) {
+      const n = String(name || "").trim();
+      if (!n) return "기타";
+      if (/마이스터/.test(n)) return "마이스터고";
+      if (/특목|과학고|외국어고|외고|국제고|예술고|예고|체육고|체고/.test(n)) return "특목고";
+      if (/자사고|자율형사립|민족사관|상산고|하나고|용인외대부고|현대청운고|북일고|휘문고|세화고|중동고|보인고|한대부고|신성고|안산동산고/.test(n)) return "자사고";
+      if (/특성화|공업고|공고|상업고|상고|정보고|미용고|관광고|조리고|디자인고|보건고|간호고|농업고|농고|수산고|해양고|예체능고|실업고|비즈니스고/.test(n)) return "특성화고";
+      if (/고등학교$/.test(n) || /고$/.test(n)) return "일반고";
+      return "기타";
+    }
+
+    function formatOfficialSchoolName(rawName) {
+      let n = String(rawName || "").trim().replace(/\s+/g, " ");
+      if (!n) return "";
+      if (/고$/.test(n) && !/고등학교$/.test(n)) {
+        n = n.slice(0, -1) + "고등학교";
+      }
+      return n;
+    }
+
+    function onHopSchoolNameInput() {
+      const nameEl = document.getElementById("hopSchoolName");
+      const typeEl = document.getElementById("hopSchoolType");
+      if (!nameEl || !typeEl) return;
+      const val = nameEl.value.trim();
+      if (!val) {
+        typeEl.value = "기타";
+        return;
+      }
+      typeEl.value = inferSchoolTypeFromName(val);
+    }
+
+    function normalizeHopSchoolNameOnBlur() {
+      const nameEl = document.getElementById("hopSchoolName");
+      const typeEl = document.getElementById("hopSchoolType");
+      if (!nameEl) return;
+      const trimmed = nameEl.value.trim();
+      if (!trimmed) return;
+      if (/고$/.test(trimmed) && !/고등학교$/.test(trimmed)) {
+        const official = formatOfficialSchoolName(trimmed);
+        nameEl.value = official;
+        showToast(`정식 명칭 '${official}'(으)로 정리했습니다.`);
+      }
+      if (typeEl) {
+        typeEl.value = inferSchoolTypeFromName(nameEl.value);
+      }
+    }
+
     async function addHopefulSchool() {
       const s = getSession();
-      const school_name = document.getElementById("hopSchoolName").value.trim();
-      const school_type = document.getElementById("hopSchoolType").value;
+      const rawSchool = document.getElementById("hopSchoolName").value.trim();
       const reason = document.getElementById("hopSchoolReason").value.trim();
-      if (!school_name || !reason) {
+      if (!rawSchool || !reason) {
         alert("희망 고등학교명과 이유를 모두 입력해 주세요.");
         return;
       }
+      if (/고$/.test(rawSchool) && !/고등학교$/.test(rawSchool)) {
+        const officialPreview = formatOfficialSchoolName(rawSchool);
+        alert(`탐구 희망 고등학교는 '00고'가 아닌 '${officialPreview}'처럼 정식 명칭으로 입력해 주세요.`);
+        document.getElementById("hopSchoolName").value = officialPreview;
+        document.getElementById("hopSchoolType").value = inferSchoolTypeFromName(officialPreview);
+        document.getElementById("hopSchoolName").focus();
+        return;
+      }
+      const school_name = formatOfficialSchoolName(rawSchool);
+      const inferred = inferSchoolTypeFromName(school_name);
+      const typeSelectVal = document.getElementById("hopSchoolType").value;
+      const school_type = SCHOOL_TYPES.includes(typeSelectVal) ? typeSelectVal : inferred;
       const rk = ensureRoomKey();
       try {
         await sb.insert("group_opinions", {
@@ -1107,9 +1166,17 @@ function parseLeaderStepFromRoom(room) {
       const sType = roomState?.selected_school_type || expoReport?.school_type || "일반고";
       const step3Reason = getStep3CombinedText();
       const groupAdvText = getStep5GroupAdvantagesText();
+      const rk = ensureRoomKey() || "default_room";
+      const titleStorageKey = `dubu_step5_title_${rk}`;
+      let savedTitle = "";
+      try { savedTitle = localStorage.getItem(titleStorageKey) || ""; } catch (e) {}
       const initialTitle = (posterState?.headline && posterState.headline.trim())
         ? posterState.headline.trim()
-        : generateRandomPosterTitle(school, step3Reason);
+        : (savedTitle.trim() ? savedTitle.trim() : (() => {
+            const generated = generateRandomPosterTitle(school, step3Reason);
+            try { localStorage.setItem(titleStorageKey, generated); } catch (e) {}
+            return generated;
+          })());
 
       return `
         <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">5단계 · 고등학교 장점으로 인포그래픽 홍보 포스터 만들기</h2>
@@ -1185,8 +1252,14 @@ function parseLeaderStepFromRoom(room) {
     function rerollPosterTitle() {
       const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
       const reasonText = document.getElementById("posSec1")?.value || getStep3CombinedText();
-      const nextTitle = generateRandomPosterTitle(school, reasonText);
       const inp = document.getElementById("posHeadline");
+      const currentVal = (inp?.value || "").trim();
+      let nextTitle = generateRandomPosterTitle(school, reasonText);
+      if (nextTitle === currentVal) {
+        nextTitle = `${school}의 특별한 매력을 찾아서!`;
+      }
+      const rk = ensureRoomKey() || "default_room";
+      try { localStorage.setItem(`dubu_step5_title_${rk}`, nextTitle); } catch (e) {}
       if (inp) {
         inp.value = nextTitle;
         livePosterUpdate();
@@ -1295,11 +1368,16 @@ function parseLeaderStepFromRoom(room) {
     }
 
     function livePosterUpdate() {
-      const school = getTargetSchoolForStep5();
-      const h = document.getElementById("posHeadline")?.value || school;
+      const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
+      const headlineEl = document.getElementById("posHeadline");
+      const h = headlineEl ? headlineEl.value : school;
+      const rk = ensureRoomKey() || "default_room";
+      if (headlineEl) {
+        try { localStorage.setItem(`dubu_step5_title_${rk}`, headlineEl.value); } catch (e) {}
+      }
       const s1 = document.getElementById("posSec1")?.value || "-";
       const s2 = document.getElementById("groupFoundAdvantages")?.value || "-";
-      if (document.getElementById("pvHead")) document.getElementById("pvHead").textContent = h;
+      if (document.getElementById("pvHead")) document.getElementById("pvHead").textContent = h || school;
       if (document.getElementById("pv1")) document.getElementById("pv1").textContent = s1;
       if (document.getElementById("pv2")) document.getElementById("pv2").textContent = s2;
     }
@@ -1368,7 +1446,7 @@ function parseLeaderStepFromRoom(room) {
             </div>
             <div>
               <label class="lbl" for="reflectionInput">이유 또는 소감</label>
-              <textarea id="reflectionInput" rows="4" placeholder="이 고등학교를 꿈꾸는 이유는 다짐을 적어주세요."></textarea>
+              <textarea id="reflectionInput" rows="4" placeholder="이 고등학교를 꿈꾸는 이유나 다짐을 적어 주세요."></textarea>
             </div>
           </div>
         </div>
