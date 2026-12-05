@@ -116,7 +116,7 @@
   <!-- 7단계: 나의 이상형 고등학교 입력 모달 -->
   <div class="modal-bg hidden" id="dreamSchoolModal" onclick="if(event.target===this) closeDreamSchoolModal()">
     <div class="modal-box" style="max-width:480px">
-      <h2 style="margin:0 0 6px;font-size:19px">💭 나의 이상형 고등학교 입력</h2>
+      <h2 style="margin:0 0 6px;font-size:19px">💭 내가 꿈꾸는 고등학교 입력</h2>
       <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">원하는 고등학교와 이유/소감을 입력하면 '내가 꿈꾸는 고등학교'에 카드로 자동 등록됩니다.</p>
       <div style="margin-bottom:10px">
         <label class="lbl" for="modalDreamSchool">원하는 고등학교명</label>
@@ -846,7 +846,7 @@ function parseLeaderStepFromRoom(room) {
 
         <div style="margin-bottom:16px">
           <label class="lbl" for="groupCharmCombined">우리 모둠이 뽑은 이 학교의 매력 포인트 & 추천 이유 (자동 입력)</label>
-          <textarea id="groupCharmCombined" rows="4" readonly style="background:#faf9fe">${escapeHtml(expoReport ? (expoReport.charm_points + "\n" + expoReport.recommend_reason) : autoCombined)}</textarea>
+          <textarea id="groupCharmCombined" rows="4" readonly style="background:#faf9fe">${escapeHtml(expoReport ? expoReport.charm_points : autoCombined)}</textarea>
         </div>
 
         <div class="card-soft" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px">
@@ -884,6 +884,11 @@ function parseLeaderStepFromRoom(room) {
         return;
       }
       const rk = ensureRoomKey();
+      const dupExists = roomNotes.some(n => n.category === "매력 포인트 & 추천 이유" && n.author_label === s.displayLabel && n.content.trim() === txt);
+      if (dupExists) {
+        showToast("이미 동일한 내용이 모둠에 반영되어 있습니다.");
+        return;
+      }
       try {
         await sb.insert("group_research_notes", {
           room_key: rk,
@@ -1006,7 +1011,7 @@ function parseLeaderStepFromRoom(room) {
                     ${comments.map(c => `<div style="margin-bottom:3px"><b>${escapeHtml(c.author_label)}:</b> ${escapeHtml(c.comment_text)}</div>`).join("")}
                   </div>
                   <div style="display:flex;gap:6px">
-                    <input type="text" id="cmtInput_${rep.id}" placeholder="응원 댓글 남기기" style="padding:6px 10px;font-size:12.5px" />
+                    <input type="text" id="cmtInput_${rep.id}" placeholder="이 학교는 이런 점이 좋아요." style="padding:6px 10px;font-size:12.5px" />
                     <button type="button" class="btn btn-primary btn-sm" onclick="addExpoCommentStep4('${rep.id}')">등록</button>
                   </div>
                 </div>
@@ -1070,21 +1075,45 @@ function parseLeaderStepFromRoom(room) {
     }
 
     /* ---------------- 5단계: 고등학교 장점으로 인포그래픽 홍보 포스터 만들기 ---------------- */
+    function getStep3CombinedText() {
+      if (expoReport && expoReport.charm_points) return String(expoReport.charm_points).trim();
+      const charmNotes = roomNotes.filter(n => n.category === "매력 포인트 & 추천 이유");
+      const srcList = charmNotes.length ? charmNotes : roomNotes;
+      return srcList.map(n => `[${n.author_label}] ${n.content}`).join("\n").trim();
+    }
+
+    function getStep5GroupAdvantagesText() {
+      const advNotes = roomNotes.filter(n => n.category === "모둠이 찾은 장점");
+      return advNotes.map(n => `[${n.author_label}] ${n.content}`).join("\n").trim();
+    }
+
+    function generateRandomPosterTitle(school, reasonText) {
+      const cleanSchool = (school || "우리 고등학교").trim();
+      const baseSnippet = String(reasonText || "").replace(/\[[^\]]+\]/g, "").trim().slice(0, 24);
+      const templates = [
+        `${cleanSchool}, 꿈과 성장이 시작되는 곳!`,
+        `함께 만들고 싶은 미래, ${cleanSchool} 탐구 포스터`,
+        baseSnippet ? `${cleanSchool} · ${baseSnippet}` : `${cleanSchool}의 특별한 매력 발견!`,
+        `우리 모둠이 픽한 ${cleanSchool} 인포그래픽`,
+        `내일의 나를 키우는 ${cleanSchool} 이야기`
+      ];
+      const idx = Math.floor(Math.random() * templates.length);
+      return templates[idx];
+    }
+
     function renderStep5() {
-      const s = getSession() || { className: "1반", groupName: "1모둠" };
+      const s = getSession() || { className: "1반", groupName: "1모둠", displayLabel: "학생" };
       const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
       const sType = roomState?.selected_school_type || expoReport?.school_type || "일반고";
-      const p = posterState || {
-        headline: "",
-        sec1_info: "",
-        sec2_clubs: "",
-        sec3_career: "",
-        sec4_tips: ""
-      };
+      const step3Reason = getStep3CombinedText();
+      const groupAdvText = getStep5GroupAdvantagesText();
+      const initialTitle = (posterState?.headline && posterState.headline.trim())
+        ? posterState.headline.trim()
+        : generateRandomPosterTitle(school, step3Reason);
 
       return `
         <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">5단계 · 고등학교 장점으로 인포그래픽 홍보 포스터 만들기</h2>
-        <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">입력란에 커서를 놓으면 예시 글자가 사라집니다. 우리 학교의 장점을 입력한 뒤 프롬프트를 복사해 활용해 보세요.</p>
+        <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">3단계에서 정리한 내용과 모둠이 찾은 장점을 바탕으로 인포그래픽 홍보 포스터를 구성해 보세요.</p>
 
         <div class="grid-2" style="margin-bottom:18px">
           <div>
@@ -1094,44 +1123,50 @@ function parseLeaderStepFromRoom(room) {
               <button type="button" class="btn btn-primary btn-sm" onclick="copySchoolResearchPrompt()">프롬프트 복사</button>
               <a href="${SITE_CONFIG.chatgptUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint btn-sm">ChatGPT로 이동 ↗</a>
             </div>
+
             <div style="margin-bottom:10px">
-              <label class="lbl" for="posHeadline">포스터 제목 (예시)</label>
-              <input type="text" id="posHeadline" value="${escapeAttr(p.headline)}" placeholder="예시: ${escapeAttr(school)}의 매력 한눈에 보기" data-example="예시: ${escapeAttr(school)}의 매력 한눈에 보기" onfocus="clearExampleOnFocus(this)" oninput="livePosterUpdate()" />
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+                <label class="lbl" for="posHeadline" style="margin:0">포스터 제목 (자동입력)</label>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:11.5px" onclick="rerollPosterTitle()">🎲 제목 다시 뽑기</button>
+              </div>
+              <input type="text" id="posHeadline" value="${escapeAttr(initialTitle)}" oninput="livePosterUpdate()" />
             </div>
+
             <div style="margin-bottom:10px">
-              <label class="lbl" for="posSec1">주요 장점 & 추천 이유 (예시)</label>
-              <textarea id="posSec1" rows="3" placeholder="예시: 진로 맞춤형 선택과목과 학생 중심 수업이 잘 갖춰져 있습니다." data-example="예시: 진로 맞춤형 선택과목과 학생 중심 수업이 잘 갖춰져 있습니다." onfocus="clearExampleOnFocus(this)" oninput="livePosterUpdate()">${escapeHtml(p.sec1_info)}</textarea>
+              <label class="lbl" for="posSec1">주요 장점 & 추천 이유 (자동입력)</label>
+              <textarea id="posSec1" rows="3" oninput="livePosterUpdate()">${escapeHtml(step3Reason)}</textarea>
             </div>
-            <div class="grid-2" style="margin-bottom:10px">
-              <div>
-                <label class="lbl" for="posSec2">동아리·학교생활 (예시)</label>
-                <input type="text" id="posSec2" value="${escapeAttr(p.sec2_clubs)}" placeholder="예시: 탐구 동아리 및 축제 활동" data-example="예시: 탐구 동아리 및 축제 활동" onfocus="clearExampleOnFocus(this)" oninput="livePosterUpdate()" />
-              </div>
-              <div>
-                <label class="lbl" for="posSec3">진로·교육과정 (예시)</label>
-                <input type="text" id="posSec3" value="${escapeAttr(p.sec3_career)}" placeholder="예시: 희망 진로 연계 심화 과정" data-example="예시: 희망 진로 연계 심화 과정" onfocus="clearExampleOnFocus(this)" oninput="livePosterUpdate()" />
+
+            <div class="card-soft" style="margin-bottom:10px">
+              <label class="lbl" for="myFoundAdvantage">내가 찾은 이 학교의 장점</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input type="text" id="myFoundAdvantage" style="flex:1;min-width:180px" placeholder="이 학교에서 찾은 장점을 입력해 보세요" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="addFoundAdvantageToGroup()">+모둠에 반영</button>
               </div>
             </div>
+
             <div style="margin-bottom:12px">
-              <label class="lbl" for="posSec4">한마디 응원 / 포인트 (예시)</label>
-              <input type="text" id="posSec4" value="${escapeAttr(p.sec4_tips)}" placeholder="예시: 함께 성장하는 ${escapeAttr(school)}!" data-example="예시: 함께 성장하는 ${escapeAttr(school)}!" onfocus="clearExampleOnFocus(this)" oninput="livePosterUpdate()" />
+              <label class="lbl" for="groupFoundAdvantages">우리 모둠이 찾은 이 학교의 장점 (자동입력)</label>
+              <textarea id="groupFoundAdvantages" rows="3" readonly style="background:#faf9fe" oninput="livePosterUpdate()">${escapeHtml(groupAdvText)}</textarea>
             </div>
+
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary" onclick="copyPosterPrompt()">프롬프트 복사</button>
               <a href="${SITE_CONFIG.chatgptUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">ChatGPT로 이동 ↗</a>
               <a href="${SITE_CONFIG.thinkerbellUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint">띵커벨 열기 ↗</a>
             </div>
+            <p style="margin:10px 0 0;font-size:12.5px;font-weight:700;color:var(--primary)">
+              ChatGPT로 만든 포스터 이미지를 띵커벨 본인 번호에 올려주세요. 모둠장은 모둠 게시판에도 올려주세요.
+            </p>
           </div>
 
           <div>
             <div class="poster-preview-box">
               <div style="font-size:12px;color:#a5b4fc;font-weight:700">${escapeHtml(s.className)} ${escapeHtml(s.groupName)} · ${escapeHtml(sType)}</div>
-              <h3 id="pvHead" style="margin:6px 0 10px;font-size:clamp(17px, 1.8vw, 20px);color:#fff">${escapeHtml(p.headline || school)}</h3>
+              <h3 id="pvHead" style="margin:6px 0 10px;font-size:clamp(17px, 1.8vw, 20px);color:#fff">${escapeHtml(initialTitle)}</h3>
               <div class="poster-grid-2">
-                <div class="poster-cell"><small>주요 장점 & 추천 이유</small><div id="pv1" style="font-size:12.5px;white-space:pre-line">${escapeHtml(p.sec1_info || "-")}</div></div>
-                <div class="poster-cell"><small>동아리·학교생활</small><div id="pv2" style="font-size:12.5px">${escapeHtml(p.sec2_clubs || "-")}</div></div>
-                <div class="poster-cell"><small>진로·교육과정</small><div id="pv3" style="font-size:12.5px">${escapeHtml(p.sec3_career || "-")}</div></div>
-                <div class="poster-cell"><small>한마디 포인트</small><div id="pv4" style="font-size:12.5px">${escapeHtml(p.sec4_tips || "-")}</div></div>
+                <div class="poster-cell"><small>주요 장점 & 추천 이유 (자동입력)</small><div id="pv1" style="font-size:12.5px;white-space:pre-line">${escapeHtml(step3Reason || "-")}</div></div>
+                <div class="poster-cell"><small>우리 모둠이 찾은 장점 (자동입력)</small><div id="pv2" style="font-size:12.5px;white-space:pre-line">${escapeHtml(groupAdvText || "-")}</div></div>
               </div>
               <div style="font-size:12px;color:#e0e7ff">🏫 대상 고등학교: <b>${escapeHtml(school)}</b></div>
             </div>
@@ -1147,9 +1182,54 @@ function parseLeaderStepFromRoom(room) {
       `;
     }
 
+    function rerollPosterTitle() {
+      const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
+      const reasonText = document.getElementById("posSec1")?.value || getStep3CombinedText();
+      const nextTitle = generateRandomPosterTitle(school, reasonText);
+      const inp = document.getElementById("posHeadline");
+      if (inp) {
+        inp.value = nextTitle;
+        livePosterUpdate();
+      }
+    }
+
+    async function addFoundAdvantageToGroup() {
+      const s = getSession() || { displayLabel: "학생" };
+      const inp = document.getElementById("myFoundAdvantage");
+      const txt = inp?.value.trim();
+      if (!txt) {
+        alert("내가 찾은 이 학교의 장점을 입력해 주세요.");
+        inp?.focus();
+        return;
+      }
+      const rk = ensureRoomKey();
+      if (!rk) {
+        alert("1단계에서 학급과 모둠을 먼저 등록해 주세요.");
+        return;
+      }
+      const dup = roomNotes.some(n => n.category === "모둠이 찾은 장점" && n.author_label === s.displayLabel && n.content.trim() === txt);
+      if (dup) {
+        showToast("이미 동일한 장점이 모둠에 반영되어 있습니다.");
+        return;
+      }
+      try {
+        await sb.insert("group_research_notes", {
+          room_key: rk,
+          author_label: s.displayLabel,
+          category: "모둠이 찾은 장점",
+          content: txt
+        });
+        if (inp) inp.value = "";
+        showToast("'우리 모둠이 찾은 이 학교의 장점'에 자동 입력되었습니다!");
+        await refreshAllData();
+        renderCurrentStep();
+      } catch (e) {
+        alert("반영 실패: " + e.message);
+      }
+    }
 
     function getTargetSchoolForStep5() {
-      return (roomState?.selected_school_name || expoReport?.school_name || document.getElementById("posHeadline")?.value || "고등학교").trim();
+      return (roomState?.selected_school_name || expoReport?.school_name || "고등학교").trim();
     }
 
     function openSchoolInfoWithPrefill() {
@@ -1172,27 +1252,14 @@ function parseLeaderStepFromRoom(room) {
     function buildSchoolExplorationPrompt() {
       const schoolName = getTargetSchoolForStep5();
       const sType = roomState?.selected_school_type || expoReport?.school_type || "고등학교";
-      const h = (document.getElementById("posHeadline")?.value || "").trim();
-      const s1 = (document.getElementById("posSec1")?.value || "").trim();
-      const s2 = (document.getElementById("posSec2")?.value || "").trim();
-      const s3 = (document.getElementById("posSec3")?.value || "").trim();
-      const s4 = (document.getElementById("posSec4")?.value || "").trim();
-      const repText = (expoReport?.charm_points || "").trim();
+      const s1 = (document.getElementById("posSec1")?.value || "").trim() || getStep3CombinedText();
+      const s2 = (document.getElementById("groupFoundAdvantages")?.value || "").trim() || getStep5GroupAdvantagesText();
 
       return [
         `'${schoolName}' (${sType})에 대해 전반적으로 조사해 주세요.`,
-        `학생이 별도 입력하지 않더라도 '${schoolName}'의 정보를 바탕으로 아래 항목을 정리하고, 인포그래픽 홍보 포스터 제작 아이디어와 문구를 자동 생성해 주세요.`,
-        `1. 학교의 장점 및 추천 이유`,
-        `2. 동아리 활동 및 특색 프로그램`,
-        `3. 학교생활 및 분위기`,
-        `4. 진로 및 진학·취업 연계`,
-        `5. 교육과정 및 선택과목/학과 특징`,
-        repText ? `[모둠 탐구 참고] ${repText}` : "",
-        h ? `[학생 입력 제목] ${h}` : "",
-        s1 ? `[학생 입력 장점/이유] ${s1}` : "",
-        s2 ? `[학생 입력 동아리/생활] ${s2}` : "",
-        s3 ? `[학생 입력 진로/교육과정] ${s3}` : "",
-        s4 ? `[학생 입력 포인트] ${s4}` : ""
+        `학생이 별도 입력하지 않더라도 '${schoolName}'의 장점, 동아리, 학교생활, 진로, 교육과정 등을 정리해 주세요.`,
+        s1 ? `[주요 장점 & 추천 이유] ${s1}` : "",
+        s2 ? `[우리 모둠이 찾은 이 학교의 장점] ${s2}` : ""
       ].filter(Boolean).join("\n");
     }
 
@@ -1208,53 +1275,33 @@ function parseLeaderStepFromRoom(room) {
         document.execCommand("copy");
         ta.remove();
       }
-      showToast("학교 탐구 및 인포그래픽 홍보 포스터 프롬프트가 복사되었습니다!");
-    }
-
-    function clearExampleOnFocus(el) {
-      if (!el) return;
-      const ex = el.getAttribute("data-example") || "";
-      if (el.value.trim() === ex.trim()) {
-        el.value = "";
-        livePosterUpdate();
-      }
-      el.placeholder = "";
+      showToast("학교 조사 프롬프트가 복사되었습니다!");
     }
 
     function buildStudentPosterPrompt() {
-      const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
+      const school = getTargetSchoolForStep5();
       const sType = roomState?.selected_school_type || expoReport?.school_type || "일반고";
-      const h = (document.getElementById("posHeadline")?.value || "").trim();
-      const s1 = (document.getElementById("posSec1")?.value || "").trim();
-      const s2 = (document.getElementById("posSec2")?.value || "").trim();
-      const s3 = (document.getElementById("posSec3")?.value || "").trim();
-      const s4 = (document.getElementById("posSec4")?.value || "").trim();
-      const repCharm = (expoReport?.charm_points || "").trim();
+      const title = (document.getElementById("posHeadline")?.value || "").trim() || generateRandomPosterTitle(school, getStep3CombinedText());
+      const mainReason = (document.getElementById("posSec1")?.value || "").trim() || getStep3CombinedText() || `${school}의 주요 매력과 추천 이유`;
+      const groupAdv = (document.getElementById("groupFoundAdvantages")?.value || "").trim() || getStep5GroupAdvantagesText() || `${school}의 다양한 장점`;
 
       return [
-        `${school} (${sType}) 인포그래픽 홍보 포스터를 제작해 주세요.`,
-        `학생들이 입력한 내용을 바탕으로 핵심 정보를 명확하게 시각화해 주세요.`,
-        h ? `- 포스터 제목: ${h}` : "",
-        `- 주요 장점 & 추천 이유: ${s1 || repCharm || "(입력 내용 없음)"}`,
-        s2 ? `- 동아리·학교생활: ${s2}` : "",
-        s3 ? `- 진로·교육과정: ${s3}` : "",
-        s4 ? `- 한마디 응원/포인트: ${s4}` : "",
-        `보기 쉽고 깔끔한 인포그래픽 레이아웃으로 구성해 주세요.`
-      ].filter(Boolean).join("\n");
+        `'${school}' (${sType}) 인포그래픽 홍보 포스터를 제작해 주세요.`,
+        `- 포스터 제목: ${title}`,
+        `- 주요 장점 & 추천 이유: ${mainReason}`,
+        `- 우리 모둠이 찾은 이 학교의 장점: ${groupAdv}`,
+        `위 두 가지 항목의 내용을 핵심으로 담아 깔끔하고 한눈에 들어오는 인포그래픽 홍보 포스터로 구성해 주세요.`
+      ].join("\n");
     }
 
     function livePosterUpdate() {
-      const school = roomState?.selected_school_name || expoReport?.school_name || "선정 고등학교";
+      const school = getTargetSchoolForStep5();
       const h = document.getElementById("posHeadline")?.value || school;
       const s1 = document.getElementById("posSec1")?.value || "-";
-      const s2 = document.getElementById("posSec2")?.value || "-";
-      const s3 = document.getElementById("posSec3")?.value || "-";
-      const s4 = document.getElementById("posSec4")?.value || "-";
+      const s2 = document.getElementById("groupFoundAdvantages")?.value || "-";
       if (document.getElementById("pvHead")) document.getElementById("pvHead").textContent = h;
       if (document.getElementById("pv1")) document.getElementById("pv1").textContent = s1;
       if (document.getElementById("pv2")) document.getElementById("pv2").textContent = s2;
-      if (document.getElementById("pv3")) document.getElementById("pv3").textContent = s3;
-      if (document.getElementById("pv4")) document.getElementById("pv4").textContent = s4;
     }
 
     async function copyPosterPrompt() {
@@ -1269,7 +1316,7 @@ function parseLeaderStepFromRoom(room) {
         document.execCommand("copy");
         ta.remove();
       }
-      showToast("해당 고등학교 인포그래픽 홍보 포스터 프롬프트가 복사되었습니다!");
+      showToast("인포그래픽 홍보 포스터 제작 프롬프트가 복사되었습니다!");
     }
 
     /* ---------------- 6단계: 평가 및 소감 나누기 ---------------- */
@@ -1287,7 +1334,7 @@ function parseLeaderStepFromRoom(room) {
                 <select id="selfScore">
                   <option value="5">5점 (매우 적극적)</option>
                   <option value="4">4점 (적극적)</option>
-                  <option value="3">3점 (보통)</option>
+                  <option value="3" selected>3점 (보통)</option>
                   <option value="2">2점 (노력 필요)</option>
                   <option value="1">1점 (부족)</option>
                 </select>
@@ -1297,7 +1344,7 @@ function parseLeaderStepFromRoom(room) {
                 <select id="groupScore">
                   <option value="5">5점 (최고 협력)</option>
                   <option value="4">4점 (우수 협력)</option>
-                  <option value="3">3점 (보통)</option>
+                  <option value="3" selected>3점 (보통)</option>
                   <option value="2">2점 (조율 필요)</option>
                   <option value="1">1점 (미흡)</option>
                 </select>
@@ -1320,8 +1367,8 @@ function parseLeaderStepFromRoom(room) {
               <input type="text" id="dreamSchoolInput" placeholder="예: OO고등학교" />
             </div>
             <div>
-              <label class="lbl" for="reflectionInput">간단한 활동 소감</label>
-              <textarea id="reflectionInput" rows="4" placeholder="모둠 포스터 활동을 하며 느낀 소감과 다짐을 적어 주세요."></textarea>
+              <label class="lbl" for="reflectionInput">이유 또는 소감</label>
+              <textarea id="reflectionInput" rows="4" placeholder="이 고등학교를 꿈꾸는 이유는 다짐을 적어주세요."></textarea>
             </div>
           </div>
         </div>
@@ -1414,7 +1461,7 @@ function parseLeaderStepFromRoom(room) {
             <button type="button" class="btn btn-primary" onclick="goStep(1)">모둠 활동실로 돌아가기</button>
             <a href="pages/expo.html" class="btn btn-outline">고등학교 탐구관</a>
             <a href="pages/hot-schools.html" class="btn btn-outline">요즘 뜨는 고등학교</a>
-            <button type="button" class="btn btn-outline" onclick="openDreamSchoolModal()">나의 이상형 고등학교</button>
+            <button type="button" class="btn btn-outline" onclick="openDreamSchoolModal()">내가 꿈꾸는 고등학교</button>
             <a href="${SITE_CONFIG.thinkerbellUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint">홍보포스터 감상하기 ↗</a>
           </div>
         </div>
