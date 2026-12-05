@@ -1556,15 +1556,33 @@ function parseLeaderStepFromRoom(room) {
     renderCurrentStep();
 
     let syncInFlight = false;
+    let lastFormInteractionAt = 0;
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) {
+        lastFormInteractionAt = Date.now();
+      }
+    }, { passive: true });
+
+    document.addEventListener("focusin", (e) => {
+      if (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) {
+        lastFormInteractionAt = Date.now();
+      }
+    }, { passive: true });
+
+    function isUserEditingForm() {
+      const active = document.activeElement;
+      const formFocused = !!(active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable));
+      const recentlyInteracted = (Date.now() - lastFormInteractionAt) < 1200;
+      return formFocused || recentlyInteracted;
+    }
 
     async function fastSyncTick() {
       if (syncInFlight) return;
       syncInFlight = true;
       try {
         await refreshAllData();
-        const active = document.activeElement;
-        const hasTextFocus = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && String(active.value || "").trim().length > 0;
-        if (!hasTextFocus) {
+        if (!isUserEditingForm()) {
           renderCurrentStep();
         } else {
           renderStepBar();
@@ -1585,10 +1603,7 @@ function parseLeaderStepFromRoom(room) {
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) fastSyncTick();
-    });
-    window.addEventListener("focus", () => {
-      fastSyncTick();
+      if (!document.hidden && !isUserEditingForm()) fastSyncTick();
     });
 
     (async function boot() {
