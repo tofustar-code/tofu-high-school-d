@@ -162,11 +162,15 @@
     function formatNameOnly(raw) {
       const s = String(raw || "").trim();
       if (!s) return "";
-      return s.replace(/^\d+\s*번\s*/, "").trim() || s;
+      return s
+        .split(",")
+        .map(part => part.trim().replace(/^\[+|\]+$/g, "").replace(/^\d+\s*번\s*/, "").replace(/^\[+|\]+$/g, "").trim())
+        .filter(Boolean)
+        .join(", ");
     }
 
-function renderBlueMemberName(raw) {
-      const cleaned = formatNameOnly(raw).replace(/^\[+|\]+$/g, "").trim();
+    function renderBlueMemberName(raw) {
+      const cleaned = formatNameOnly(raw);
       return `<span style="color:#2563eb;font-weight:700">${escapeHtml(cleaned)}</span>`;
     }
 
@@ -977,7 +981,7 @@ function parseLeaderStepFromRoom(room) {
         <div class="card-soft" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px">
           <div>
             <strong>탐구 완료 상태:</strong>
-            ${isCompleted ? `<span class="pill pill-mint">${escapeHtml(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
+            ${isCompleted ? `<span class="pill pill-mint">${renderBlueMemberName(roomState.completed_by)} 님이 완료 저장함</span>` : `<span class="pill pill-amber">저장 대기 중</span>`}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
