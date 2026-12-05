@@ -477,7 +477,7 @@
                   <button type="button" class="btn ${myVoted ? "btn-primary" : "btn-outline"} btn-sm" onclick="castStep2Vote('${escapeAttr(c.school_name)}', '${escapeAttr(c.school_type)}')">
                     ${myVoted ? "✓ 투표함" : "투표하기"}
                   </button>
-                  <button type="button" class="btn btn-mint btn-sm" onclick="selectSchoolForStep3('${escapeAttr(c.school_name)}', '${escapeAttr(c.school_type)}')">
+                  <button type="button" class="btn btn-mint btn-sm" ${isCurrentUserLeader() ? "" : "disabled"} title="${isCurrentUserLeader() ? "모둠장 권한으로 선정" : "모둠장만 선정할 수 있습니다."}" onclick="selectSchoolForStep3('${escapeAttr(c.school_name)}', '${escapeAttr(c.school_type)}')">
                     이 학교로 선정
                   </button>
                 </div>
@@ -605,6 +605,10 @@
     }
 
     async function selectSchoolForStep3(school_name, school_type) {
+      if (!isCurrentUserLeader()) {
+        alert("'이 학교로 선정'은 모둠장 학생만 누를 수 있습니다.");
+        return;
+      }
       const rk = ensureRoomKey();
       try {
         await sb.upsert("group_rooms", {
@@ -963,14 +967,12 @@
     function openSchoolInfoWithPrefill() {
       const schoolName = getTargetSchoolForStep5();
       try {
-        localStorage.setItem("schoolinfo_search_query", schoolName);
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(schoolName).catch(() => {});
         }
       } catch (e) {}
-      const url = `https://www.schoolinfo.go.kr/ei/ss/Pneii_b01_s0.do?schlNm=${encodeURIComponent(schoolName)}`;
-      window.open(url, "_blank", "noopener,noreferrer");
-      showToast(`학교알리미로 이동합니다. '${schoolName}' 검색어를 복사해 두었습니다.`);
+      window.open("https://www.schoolinfo.go.kr/", "_blank", "noopener,noreferrer");
+      showToast(`학교알리미 홈으로 이동합니다. ('${schoolName}' 복사됨)`);
     }
 
     function openNaverMapForSchool() {
@@ -987,15 +989,17 @@
       const s2 = (document.getElementById("posSec2")?.value || "").trim();
       const s3 = (document.getElementById("posSec3")?.value || "").trim();
       const s4 = (document.getElementById("posSec4")?.value || "").trim();
+      const repText = (expoReport?.charm_points || "").trim();
 
       return [
         `'${schoolName}' (${sType})에 대해 전반적으로 조사해 주세요.`,
-        `아래 항목을 중심으로 정리하고, 이를 바탕으로 인포그래픽 홍보 포스터 제작 아이디어와 문구도 함께 제안해 주세요.`,
+        `학생이 별도 입력하지 않더라도 '${schoolName}'의 정보를 바탕으로 아래 항목을 정리하고, 인포그래픽 홍보 포스터 제작 아이디어와 문구를 자동 생성해 주세요.`,
         `1. 학교의 장점 및 추천 이유`,
         `2. 동아리 활동 및 특색 프로그램`,
         `3. 학교생활 및 분위기`,
         `4. 진로 및 진학·취업 연계`,
         `5. 교육과정 및 선택과목/학과 특징`,
+        repText ? `[모둠 탐구 참고] ${repText}` : "",
         h ? `[학생 입력 제목] ${h}` : "",
         s1 ? `[학생 입력 장점/이유] ${s1}` : "",
         s2 ? `[학생 입력 동아리/생활] ${s2}` : "",
@@ -1136,9 +1140,12 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <button type="button" class="btn btn-outline" onclick="goStep(5)">← 5단계</button>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-mint" onclick="submitStep6AndGoDreamPage()">평가 저장 및 '내가 꿈꾸는 고등학교' 카드 등록 ↗</button>
-            <button type="button" class="btn btn-primary btn-lg" onclick="goStep(7)">다음 단계 (7단계) →</button>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-mint" onclick="submitStep6AndGoDreamPage()">평가 저장 및 '내가 꿈꾸는 고등학교' 카드 등록</button>
+              <button type="button" class="btn btn-primary btn-lg" ${isCurrentUserLeader() ? "" : "disabled"} onclick="nextStepFromStep6()">다음 단계 (7단계) →</button>
+            </div>
+            <span style="font-size:12px;color:var(--muted)">${isCurrentUserLeader() ? "👑 모둠장 권한으로 7단계 이동 가능" : "다음 단계로 가기 기능은 모둠장만 할 수 있습니다."}</span>
           </div>
         </div>
       `;
@@ -1188,11 +1195,19 @@
           reflection_text
         });
 
-        showToast("'내가 꿈꾸는 고등학교'에 카드가 등록되었습니다!");
-        window.location.href = "pages/dream-schools.html";
+        showToast("평가 저장 및 '내가 꿈꾸는 고등학교' 카드가 등록되었습니다! 7단계로 이동합니다.");
+        await goStep(7);
       } catch (e) {
         alert("저장 실패: " + e.message);
       }
+    }
+
+    async function nextStepFromStep6() {
+      if (!isCurrentUserLeader()) {
+        alert("다음 단계(7단계)로 가기 기능은 모둠장 학생만 할 수 있습니다.");
+        return;
+      }
+      await goStep(7);
     }
 
     /* ---------------- 7단계: 마무리 ---------------- */
@@ -1213,6 +1228,7 @@
             <a href="pages/expo.html" class="btn btn-outline">고등학교 탐구관</a>
             <a href="pages/hot-schools.html" class="btn btn-outline">요즘 뜨는 고등학교</a>
             <button type="button" class="btn btn-outline" onclick="openDreamSchoolModal()">나의 이상형 고등학교</button>
+            <a href="${SITE_CONFIG.thinkerbellUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-mint">홍보포스터 감상하기 ↗</a>
           </div>
         </div>
       `;
