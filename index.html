@@ -259,12 +259,12 @@
 
         <div class="grid-3" style="margin-bottom:16px">
           <div>
-            <label class="lbl" for="sNo">학번 (번호)</label>
-            <select id="sNo">${noOptions}</select>
+            <label class="lbl" for="sNo">번호</label>
+            <input type="text" id="sNo" value="${escapeAttr(s.studentNo)}" placeholder="예: 1번" />
           </div>
           <div>
             <label class="lbl" for="sName">이름</label>
-            <input type="text" id="sName" value="${escapeAttr(s.studentName)}" placeholder="예: 홍길동" />
+            <input type="text" id="sName" value="${escapeAttr(s.studentName)}" placeholder="예: 서여진" />
           </div>
           <div>
             <label class="lbl" for="sRole">모둠 역할</label>
@@ -307,7 +307,13 @@
     async function submitStep1AndNext() {
       const className = document.getElementById("sClass").value;
       const groupName = document.getElementById("sGroup").value;
-      const studentNo = document.getElementById("sNo").value;
+      const rawNo = document.getElementById("sNo").value.trim();
+      if (!rawNo) {
+        alert("번호를 입력해 주세요.");
+        document.getElementById("sNo").focus();
+        return;
+      }
+      const studentNo = rawNo.endsWith("번") ? rawNo : `${rawNo}번`;
       const studentName = document.getElementById("sName").value.trim();
       const role = document.getElementById("sRole").value;
       if (!studentName) {

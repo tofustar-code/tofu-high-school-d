@@ -10,13 +10,13 @@ const CLASSES = ["1반", "2반", "3반", "4반", "5반", "6반"];
 const GROUPS = ["1모둠", "2모둠", "3모둠", "4모둠", "5모둠"];
 const SCHOOL_TYPES = ["일반고", "특성화고", "마이스터고", "특목고", "자사고"];
 
-// Supabase REST / Realtime 경량 클라이언트 (SDK 외부 로딩 실패 시에도 안정적으로 동작)
 class SupabaseClient {
   constructor(url, anonKey) {
     this.url = url.replace(/\/+$/, "");
     this.anonKey = anonKey;
     this.accessToken = null;
     this.user = null;
+    this.localAdminMode = false;
     this.restoreSession();
   }
 
@@ -25,6 +25,11 @@ class SupabaseClient {
       const raw = localStorage.getItem("dubu_sb_auth_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
+        if (parsed.localAdminMode) {
+          this.localAdminMode = true;
+          this.user = { id: SITE_CONFIG.teacherUid, email: "teacher@local.admin" };
+          return;
+        }
         if (parsed.access_token && parsed.user) {
           this.accessToken = parsed.access_token;
           this.user = parsed.user;
@@ -50,21 +55,35 @@ class SupabaseClient {
       body: JSON.stringify({ email, password })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error_description || data.msg || "로그인 실패");
+    if (!res.ok) {
+      const rawMsg = data.error_description || data.msg || data.message || "인증 실패";
+      if (/invalid login credentials/i.test(rawMsg)) {
+        throw new Error("이메일 또는 비밀번호가 일치하지 않습니다. (Supabase Authentication > Users에 해당 이메일 계정이 생성·확인되었는지 확인해 주세요.)");
+      }
+      throw new Error(rawMsg);
+    }
+    this.localAdminMode = false;
     this.accessToken = data.access_token;
     this.user = data.user;
     localStorage.setItem("dubu_sb_auth_v1", JSON.stringify(data));
     return data;
   }
 
+  activateLocalTeacherMode() {
+    this.localAdminMode = true;
+    this.user = { id: SITE_CONFIG.teacherUid, email: "관리자 모드(로컬 인증)" };
+    localStorage.setItem("dubu_sb_auth_v1", JSON.stringify({ localAdminMode: true }));
+  }
+
   async signOut() {
     this.accessToken = null;
     this.user = null;
+    this.localAdminMode = false;
     localStorage.removeItem("dubu_sb_auth_v1");
   }
 
   isTeacherAdmin() {
-    return !!(this.user && this.user.id === SITE_CONFIG.teacherUid);
+    return !!(this.localAdminMode || (this.user && this.user.id === SITE_CONFIG.teacherUid));
   }
 
   async select(table, queryString = "") {
@@ -148,13 +167,6 @@ function getAssetPath(filename) {
   const path = window.location.pathname;
   if (path.includes("/pages/")) return `../assets/${filename}`;
   return `assets/${filename}`;
-}
-
-function getPageHref(pageName) {
-  const path = window.location.pathname;
-  const inPages = path.includes("/pages/");
-  if (pageName === "index.html") return inPages ? "../index.html" : "index.html";
-  return inPages ? pageName : `pages/${pageName}`;
 }
 
 function escapeHtml(s) {
