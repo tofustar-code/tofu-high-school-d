@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="assets/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <style>
-    .step-stage { min-height: 360px; }
+    .step-stage { min-height: 340px; }
     .candidate-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fff; margin-bottom: 8px;
@@ -19,20 +19,21 @@
       display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
     }
     .poster-preview-box {
-      border: 2px solid var(--primary); border-radius: 18px; padding: 20px;
+      border: 2px solid var(--primary); border-radius: 18px; padding: clamp(14px, 2vw, 22px);
       background: linear-gradient(155deg, #272238 0%, #3d3178 100%); color: #fff;
     }
     .poster-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
     .poster-cell { background: rgba(255,255,255,0.12); border-radius: 12px; padding: 10px 12px; }
     .poster-cell small { display: block; font-size: 11px; color: #c7d2fe; font-weight: 700; margin-bottom: 3px; }
     .bottom-center-bar {
-      display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 20px;
+      display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 18px;
     }
     .bottom-right-teacher {
       display: flex; justify-content: flex-end; margin-top: 12px;
     }
     @media (max-width: 640px) {
       .poster-grid-2 { grid-template-columns: 1fr; }
+      .bottom-center-bar .btn { flex: 1 1 100%; }
     }
   </style>
 </head>
@@ -60,7 +61,7 @@
     <div class="step-bar" id="stepBar"></div>
 
     <!-- 한 화면에 하나의 활동만 표시되는 무대 -->
-    <main class="card step-stage" id="stepStage">불러오는 중...</main>
+    <main class="card step-stage" id="stepStage"></main>
 
     <!-- 메인 화면 하단 중앙: 교사 인증 없이도 사용 가능한 QR & 실시간 모둠 현황판 -->
     <div class="bottom-center-bar">
@@ -212,16 +213,21 @@
         s.lastStep = currentStep;
         saveStudentSession(s);
       }
-      await refreshAllData();
+      renderStepBar();
       renderCurrentStep();
       window.scrollTo({ top: 0, behavior: "smooth" });
+      await refreshAllData();
+      renderCurrentStep();
     }
 
     async function refreshAllData() {
       renderStepBar();
       const rk = ensureRoomKey();
-      if (!rk) return;
       try {
+        expoReportsAll = await sb.select("expo_reports", "order=created_at.desc");
+        expoLikesAll = await sb.select("expo_likes");
+        expoCommentsAll = await sb.select("expo_comments", "order=created_at.asc");
+        if (!rk) return;
         const rooms = await sb.select("group_rooms", `room_key=eq.${encodeURIComponent(rk)}`);
         roomState = rooms[0] || null;
         roomMembers = await sb.select("group_members", `room_key=eq.${encodeURIComponent(rk)}&order=student_no.asc`);
@@ -230,19 +236,16 @@
         roomNotes = await sb.select("group_research_notes", `room_key=eq.${encodeURIComponent(rk)}&order=created_at.asc`);
         const posters = await sb.select("group_posters", `room_key=eq.${encodeURIComponent(rk)}`);
         posterState = posters[0] || null;
-
-        expoReportsAll = await sb.select("expo_reports", "order=created_at.desc");
         expoReport = expoReportsAll.find(r => r.room_key === rk) || null;
-        expoLikesAll = await sb.select("expo_likes");
-        expoCommentsAll = await sb.select("expo_comments", "order=created_at.asc");
       } catch (e) {
-        // 초기 테이블 미생성 시에도 화면 전환이 깨지지 않도록 보호
+        // 네트워크 또는 테이블 일시 지연 시에도 화면 출력 유지
       }
       renderStepBar();
     }
 
     function renderCurrentStep() {
       const stage = document.getElementById("stepStage");
+      if (!stage) return;
       if (currentStep === 1) stage.innerHTML = renderStep1();
       else if (currentStep === 2) stage.innerHTML = renderStep2();
       else if (currentStep === 3) stage.innerHTML = renderStep3();
@@ -250,23 +253,19 @@
       else if (currentStep === 5) stage.innerHTML = renderStep5();
       else if (currentStep === 6) stage.innerHTML = renderStep6();
       else if (currentStep === 7) stage.innerHTML = renderStep7();
+      else stage.innerHTML = renderStep1();
     }
 
     /* ---------------- 1단계: 참여 등록 ---------------- */
     function renderStep1() {
       const s = getSession() || { className: "1반", groupName: "1모둠", studentNo: "", studentName: "", role: "모둠장" };
-      const noOptions = Array.from({ length: 35 }, (_, i) => {
-        const val = `${i + 1}번`;
-        return `<option value="${val}" ${s.studentNo === val ? "selected" : ""}>${val}</option>`;
-      }).join("");
-
       const membersBadges = roomMembers.length
         ? roomMembers.map(m => `<span class="pill pill-mint">${escapeHtml(m.student_no)} ${escapeHtml(m.student_name)} (${escapeHtml(m.role || "모둠원")})</span>`).join(" ")
         : `<span style="font-size:13px;color:var(--muted)">등록 후 우리 모둠원 명단이 여기에 표시됩니다.</span>`;
 
       return `
-        <h2 style="margin:0 0 6px;font-size:20px">1단계 · 참여 등록</h2>
-        <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted)">소속 학급과 모둠을 선택하고, 학번과 이름을 입력한 뒤 다음 단계로 이동하세요.</p>
+        <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">1단계 · 참여 등록</h2>
+        <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted)">소속 학급과 모둠을 선택하고, 번호와 이름을 입력한 뒤 다음 단계로 이동하세요.</p>
 
         <div class="grid-2" style="margin-bottom:14px">
           <div>
@@ -382,10 +381,9 @@
 
     /* ---------------- 2단계: 희망 고등학교 선정하기 ---------------- */
     function renderStep2() {
-      const s = getSession();
+      const s = getSession() || { displayLabel: "학생" };
       const roundVotes = roomVotes.filter(v => Number(v.round_num) === Number(voteRound));
 
-      // 후보 목록: 의견에 등록된 학교 + 기존 투표 학교 합집합
       const candMap = new Map();
       roomOpinions.forEach(op => {
         if (!candMap.has(op.school_name)) {
@@ -428,7 +426,7 @@
                   <strong>${escapeHtml(c.school_name)}</strong> <span class="pill">${escapeHtml(c.school_type)}</span>
                   <div style="font-size:12.5px;margin-top:2px">득표: <b>${c.votes}표</b> ${isTiedItem ? '<span class="pill pill-amber">동률</span>' : ''} ${isWinItem ? '<span class="pill pill-mint">최다득표</span>' : ''}</div>
                 </div>
-                <div style="display:flex;gap:6px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn ${myVoted ? "btn-primary" : "btn-outline"} btn-sm" onclick="castStep2Vote('${escapeAttr(c.school_name)}', '${escapeAttr(c.school_type)}')">
                     ${myVoted ? "✓ 투표함" : "투표하기"}
                   </button>
@@ -444,7 +442,7 @@
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
           <div>
-            <h2 style="margin:0;font-size:20px">2단계 · 희망 고등학교 선정하기</h2>
+            <h2 style="margin:0;font-size:clamp(18px, 1.9vw, 22px)">2단계 · 희망 고등학교 선정하기</h2>
             <p style="margin:2px 0 0;font-size:13.5px;color:var(--muted)">모둠원 각자 희망 고등학교와 이유를 적고 투표해 주세요. 선정 시 3단계에 자동 반영됩니다.</p>
           </div>
           <span class="pill">투표 ${voteRound}차</span>
@@ -478,7 +476,7 @@
             ${opinionsHtml}
           </div>
           <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
               <h3 style="margin:0;font-size:15.5px">모둠 투표 현황</h3>
               ${isTie ? `<button type="button" class="btn btn-accent btn-sm" onclick="startRevote()">🔁 동률 재투표하기</button>` : ""}
             </div>
@@ -493,7 +491,7 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(1)">← 1단계</button>
           <button type="button" class="btn btn-primary btn-lg" onclick="goStep(3)">3단계 탐구 보고서로 →</button>
         </div>
@@ -576,15 +574,14 @@
 
     /* ---------------- 3단계: 고등학교 탐구 보고서 작성 ---------------- */
     function renderStep3() {
-      const s = getSession();
+      const s = getSession() || { displayLabel: "학생" };
       const selectedSchool = roomState?.selected_school_name || "";
       const selectedType = roomState?.selected_school_type || "일반고";
       const autoCombined = roomNotes.map(n => `[${n.author_label}] ${n.content}`).join("\n");
       const isCompleted = !!(roomState && roomState.completed_by);
-      const completedByMe = isCompleted && roomState.completed_by === s.displayLabel;
 
       return `
-        <h2 style="margin:0 0 6px;font-size:20px">3단계 · 고등학교 탐구 보고서 작성</h2>
+        <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">3단계 · 고등학교 탐구 보고서 작성</h2>
         <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">내가 생각하는 매력 포인트 & 추천 이유를 입력하면 모둠 칸에 자동 반영됩니다.</p>
 
         <div class="grid-2" style="margin-bottom:14px">
@@ -602,9 +599,9 @@
 
         <div class="card-soft" style="margin-bottom:14px">
           <label class="lbl" for="myCharmReason">내가 생각하는 이 학교의 매력 포인트 & 추천 이유</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" id="myCharmReason" placeholder="예: 진로 맞춤형 선택과목과 동아리 활동이 풍부해서 추천합니다." />
-            <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap" onclick="addMyCharmNote()">+ 모둠에 반영</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" id="myCharmReason" style="flex:1;min-width:200px" placeholder="예: 진로 맞춤형 선택과목과 동아리 활동이 풍부해서 추천합니다." />
+            <button type="button" class="btn btn-outline btn-sm" onclick="addMyCharmNote()">+ 모둠에 반영</button>
           </div>
         </div>
 
@@ -628,7 +625,7 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(2)">← 2단계</button>
           <button type="button" class="btn btn-primary btn-lg" onclick="goStep(4)">다음 단계 (4단계) →</button>
         </div>
@@ -731,10 +728,9 @@
       }
     }
 
-    /* ---------------- 4단계: 고등학교 탐구관 (기존 갤러리 형태 + 문구 수정) ---------------- */
+    /* ---------------- 4단계: 고등학교 탐구관 ---------------- */
     function renderStep4() {
       const actor = getClientActorKey();
-      const s = getSession();
       const cardsHtml = expoReportsAll.length
         ? expoReportsAll.map(rep => {
             const likes = expoLikesAll.filter(l => l.report_id === rep.id);
@@ -743,7 +739,7 @@
             return `
               <div class="gallery-card">
                 <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
                     <span class="pill">${escapeHtml(rep.class_name)} · ${escapeHtml(rep.group_name)}</span>
                     <span class="pill pill-mint">${escapeHtml(rep.school_type)}</span>
                   </div>
@@ -769,12 +765,12 @@
               </div>
             `;
           }).join("")
-        : `<p style="color:var(--muted)">아직 등록된 고등학교 탐구 카드가 없습니다.</p>`;
+        : `<p style="color:var(--muted);grid-column:1/-1">아직 등록된 고등학교 탐구 카드가 없습니다.</p>`;
 
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
           <div>
-            <h2 style="margin:0 0 4px;font-size:20px">4단계 · 고등학교 탐구관</h2>
+            <h2 style="margin:0 0 4px;font-size:clamp(18px, 1.9vw, 22px)">4단계 · 고등학교 탐구관</h2>
             <p style="margin:0;font-size:14px;font-weight:700;color:var(--primary)">선배들과 친구들이 추천하는 고등학교 탐구 카드를 살펴보고, 좋아요(❤️)와 댓글을 남겨보세요!</p>
           </div>
           <a href="pages/expo.html" class="btn btn-outline btn-sm">별도 탐구관 전체화면 보기 ↗</a>
@@ -782,7 +778,7 @@
 
         <div class="grid-3" style="margin-bottom:18px">${cardsHtml}</div>
 
-        <div style="display:flex;justify-content:space-between">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(3)">← 3단계</button>
           <button type="button" class="btn btn-primary btn-lg" onclick="goStep(5)">다음 단계 (5단계) →</button>
         </div>
@@ -825,7 +821,7 @@
 
     /* ---------------- 5단계: 고등학교 장점으로 인포그래픽 홍보 포스터 만들기 ---------------- */
     function renderStep5() {
-      const s = getSession();
+      const s = getSession() || { className: "1반", groupName: "1모둠" };
       const school = roomState?.selected_school_name || "선정 고등학교";
       const sType = roomState?.selected_school_type || "일반고";
       const p = posterState || {
@@ -833,8 +829,7 @@
         sec1_info: expoReport?.charm_points || "",
         sec2_clubs: "동아리 및 특색 활동",
         sec3_career: "진학·진로 강점",
-        sec4_tips: "신입생 추천 포인트",
-        poster_image_url: ""
+        sec4_tips: "신입생 추천 포인트"
       };
 
       const promptStr = `[인포그래픽 홍보 포스터 제작 프롬프트]
@@ -848,8 +843,8 @@
 모둠원들이 한눈에 이해할 수 있도록 깔끔한 인포그래픽 포스터를 구성해 줘.`;
 
       return `
-        <h2 style="margin:0 0 6px;font-size:20px">5단계 · 고등학교 장점으로 인포그래픽 홍보 포스터 만들기</h2>
-        <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">선정한 고등학교의 장점을 담아 인포그래픽 홍보 포스터를 완성하고 띵커벨과 공유해 보세요.</p>
+        <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">5단계 · 고등학교 장점으로 인포그래픽 홍보 포스터 만들기</h2>
+        <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">선정한 고등학교의 장점을 담아 인포그래픽 홍보 포스터 초안을 구성하고 프롬프트·ChatGPT·띵커벨을 활용해 보세요.</p>
 
         <div class="grid-2" style="margin-bottom:18px">
           <div>
@@ -885,7 +880,7 @@
           <div>
             <div class="poster-preview-box">
               <div style="font-size:12px;color:#a5b4fc;font-weight:700">${escapeHtml(s.className)} ${escapeHtml(s.groupName)} · ${escapeHtml(sType)}</div>
-              <h3 id="pvHead" style="margin:6px 0 10px;font-size:20px;color:#fff">${escapeHtml(p.headline || school)}</h3>
+              <h3 id="pvHead" style="margin:6px 0 10px;font-size:clamp(17px, 1.8vw, 20px);color:#fff">${escapeHtml(p.headline || school)}</h3>
               <div class="poster-grid-2">
                 <div class="poster-cell"><small>핵심 장점</small><div id="pv1" style="font-size:12.5px;white-space:pre-line">${escapeHtml(p.sec1_info || "-")}</div></div>
                 <div class="poster-cell"><small>동아리·생활</small><div id="pv2" style="font-size:12.5px">${escapeHtml(p.sec2_clubs || "-")}</div></div>
@@ -897,7 +892,7 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="goStep(4)">← 4단계</button>
           <button type="button" class="btn btn-primary btn-lg" onclick="goStep(6)">다음 단계 (6단계) →</button>
         </div>
@@ -917,30 +912,6 @@
       if (document.getElementById("pv4")) document.getElementById("pv4").textContent = s4 || "-";
     }
 
-    async function savePosterToDb() {
-      const rk = ensureRoomKey();
-      const headline = document.getElementById("posHeadline").value.trim();
-      const sec1_info = document.getElementById("posSec1").value.trim();
-      const sec2_clubs = document.getElementById("posSec2").value.trim();
-      const sec3_career = document.getElementById("posSec3").value.trim();
-      const sec4_tips = document.getElementById("posSec4").value.trim();
-      try {
-        await sb.upsert("group_posters", {
-          room_key: rk,
-          headline,
-          sec1_info,
-          sec2_clubs,
-          sec3_career,
-          sec4_tips,
-          updated_at: new Date().toISOString()
-        }, "room_key");
-        showToast("포스터 내용이 저장되었습니다!");
-        await refreshAllData();
-      } catch (e) {
-        alert("포스터 저장 실패: " + e.message);
-      }
-    }
-
     async function copyPosterPrompt(text) {
       try { await navigator.clipboard.writeText(text); } catch (e) {}
       showToast("포스터 제작 프롬프트가 복사되었습니다!");
@@ -949,7 +920,7 @@
     /* ---------------- 6단계: 평가 및 소감 나누기 ---------------- */
     function renderStep6() {
       return `
-        <h2 style="margin:0 0 6px;font-size:20px">6단계 · 평가 및 소감 나누기</h2>
+        <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">6단계 · 평가 및 소감 나누기</h2>
         <p style="margin:0 0 16px;font-size:13.5px;color:var(--muted)">자기평가와 모둠평가는 관리자만 확인하며, 소감과 꿈꾸는 고등학교 카드는 '내가 꿈꾸는 고등학교' 페이지에 자동 등록됩니다.</p>
 
         <div class="grid-2" style="margin-bottom:14px">
@@ -1011,8 +982,8 @@
     }
 
     async function submitStep6AndGoDreamPage() {
-      const s = getSession();
-      const rk = ensureRoomKey();
+      const s = getSession() || { className: "1반", groupName: "1모둠", displayLabel: "학생" };
+      const rk = ensureRoomKey() || makeRoomKey(s.className, s.groupName);
       const self_score = Number(document.getElementById("selfScore").value || 5);
       const group_score = Number(document.getElementById("groupScore").value || 5);
       const self_review = document.getElementById("selfReviewText").value.trim();
@@ -1064,13 +1035,13 @@
     /* ---------------- 7단계: 마무리 ---------------- */
     function renderStep7() {
       return `
-        <div style="text-align:center;padding:24px 12px">
+        <div style="text-align:center;padding:clamp(16px, 3vw, 28px) 10px">
           <img src="${getAssetPath("dubu-teacher.png")}" alt="두부쌤" class="dubu-avatar-lg" style="margin:0 auto 14px;display:block" />
           <span class="pill" style="margin-bottom:8px">7단계 · 마무리</span>
-          <h2 style="margin:6px auto 12px;max-width:680px;font-size:23px;line-height:1.45">
+          <h2 style="margin:6px auto 12px;max-width:680px;font-size:clamp(19px, 2.2vw, 24px);line-height:1.45">
             여러분이 원하는 고등학교에 꼭 진학하기를 진심으로 응원합니다! 🌸
           </h2>
-          <p style="margin:0 auto 24px;max-width:600px;font-size:14.5px;color:var(--muted)">
+          <p style="margin:0 auto 24px;max-width:600px;font-size:14px;color:var(--muted)">
             모둠원들과 함께 나눈 소중한 탐구 경험이 여러분의 멋진 고등학교 생활과 꿈을 여는 든든한 디딤돌이 되기를 바랍니다.
           </p>
 
@@ -1083,7 +1054,6 @@
         </div>
       `;
     }
-
 
     function openDreamSchoolModal() {
       document.getElementById("dreamSchoolModal").classList.remove("hidden");
@@ -1214,14 +1184,13 @@
       }
     }
 
+    // 즉시 1단계 화면부터 렌더한 뒤 백그라운드에서 DB 동기화
+    currentStep = 1;
+    renderStepBar();
+    renderCurrentStep();
+
     (async function boot() {
       await checkSupabaseConnection();
-      const s = getSession();
-      if (s && s.studentName) {
-        currentStep = Number(s.lastStep) || 2;
-      } else {
-        currentStep = 1;
-      }
       await refreshAllData();
       renderCurrentStep();
       pollTimer = setInterval(async () => {
