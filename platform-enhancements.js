@@ -37,7 +37,7 @@
       <div id="dubuStudentJoin" class="dubu-v2-card" style="margin:8px 0">
         <b>학급 참여 등록</b><p class="dubu-v2-muted">교사가 안내한 학급과 접속 코드를 입력하세요. 닉네임만 사용하고 실명·연락처는 입력하지 마세요.</p>
         <select id="dubuJoinClass" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:6px 0"><option value="">학급 선택</option>${CLASS_NAMES.map(x=>`<option>${x}</option>`).join('')}</select>
-        <input id="dubuJoinAlias" maxlength="30" placeholder="별칭(닉네임)" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0">
+        <input id="dubuJoinAlias" maxlength="20" placeholder="별칭(닉네임)" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0">
         <input id="dubuJoinCode" type="password" autocomplete="off" placeholder="학급 접속 코드" style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;margin:4px 0">
         <button id="dubuJoinBtn" class="dubu-v2-btn" style="width:100%;margin-top:6px;background:#0f766e">학급 등록</button>
         <div id="dubuJoinStatus" class="dubu-v2-muted" style="margin-top:6px"></div>
@@ -58,7 +58,7 @@
   async function joinClass(){
     const c=client(), status=$('#dubuJoinStatus'), class_name=$('#dubuJoinClass').value, join_code=$('#dubuJoinCode').value, student_alias=$('#dubuJoinAlias').value.trim();
     if(!c){status.textContent='데이터베이스 연결을 확인해 주세요.';return;}
-    if(!class_name||join_code.length<6){status.textContent='학급과 접속 코드(6자 이상)를 입력해 주세요.';return;}
+    if(!class_name||join_code.length<6||student_alias.length<2||student_alias.length>20){status.textContent='학급, 접속 코드(6자 이상), 닉네임(2~20자)을 확인해 주세요.';return;}
     const btn=$('#dubuJoinBtn');btn.disabled=true;btn.textContent='등록 중…';
     try{
       let {data:{session}}=await c.auth.getSession();
