@@ -257,6 +257,34 @@
     }
 
     /* ---------------- 1단계: 참여 등록 ---------------- */
+    const STEP1_ROLES = [
+      "모둠장",
+      "자료조사",
+      "포스터기획",
+      "발표담당",
+      "기록정리",
+      "홍보디자인"
+    ];
+
+    let step1Draft = null;
+
+    function syncStep1DraftFromInputs() {
+      const s = getSession() || {};
+      const clsEl = document.getElementById("sClass");
+      const grpEl = document.getElementById("sGroup");
+      const noEl = document.getElementById("sNo");
+      const nameEl = document.getElementById("sName");
+      const roleEl = document.getElementById("sRole");
+      step1Draft = {
+        className: clsEl ? clsEl.value : (step1Draft?.className || s.className || "1반"),
+        groupName: grpEl ? grpEl.value : (step1Draft?.groupName || s.groupName || "1모둠"),
+        studentNo: noEl ? noEl.value : (step1Draft?.studentNo ?? s.studentNo ?? ""),
+        studentName: nameEl ? nameEl.value : (step1Draft?.studentName ?? s.studentName ?? ""),
+        role: roleEl ? roleEl.value : (step1Draft?.role || s.role || "모둠장")
+      };
+      return step1Draft;
+    }
+
     function hasLeaderInRoom() {
       return roomMembers.some(m => (m.role || "").includes("모둠장"));
     }
@@ -268,10 +296,43 @@
       return roomMembers.some(m => `${m.student_no} ${m.student_name}` === s.displayLabel && (m.role || "").includes("모둠장"));
     }
 
+    function getTakenRolesInRoom(currentDisplayLabel = "") {
+      const taken = new Set();
+      roomMembers.forEach(m => {
+        const lbl = `${m.student_no} ${m.student_name}`;
+        if (lbl !== currentDisplayLabel && m.role) {
+          taken.add(m.role);
+        }
+      });
+      return taken;
+    }
+
     function renderStep1() {
       const s = getSession() || { className: "1반", groupName: "1모둠", studentNo: "", studentName: "", role: "모둠장" };
-      const leaderExists = hasLeaderInRoom();
+      const draft = step1Draft || {
+        className: s.className || "1반",
+        groupName: s.groupName || "1모둠",
+        studentNo: s.studentNo || "",
+        studentName: s.studentName || "",
+        role: s.role || "모둠장"
+      };
+
+      const rawNoTrim = (draft.studentNo || "").trim();
+      const normNo = rawNoTrim ? (rawNoTrim.endsWith("번") ? rawNoTrim : `${rawNoTrim}번`) : "";
+      const myLabel = (normNo && (draft.studentName || "").trim()) ? `${normNo} ${(draft.studentName || "").trim()}` : (s.displayLabel || "");
+
+      const takenRoles = getTakenRolesInRoom(myLabel);
+      const leaderTakenByOther = roomMembers.some(m => (m.role || "").includes("모둠장") && `${m.student_no} ${m.student_name}` !== myLabel);
+
+      // 현재 선택된 역할이 다른 사람이 이미 가져간 역할이면 선택 가능한 첫 역할로 보정
+      let selectedRole = draft.role || "모둠장";
+      if (takenRoles.has(selectedRole) || (selectedRole === "모둠장" && leaderTakenByOther)) {
+        const fallback = STEP1_ROLES.find(r => !takenRoles.has(r) && !(r === "모둠장" && leaderTakenByOther));
+        if (fallback) selectedRole = fallback;
+      }
+
       const canNext = isCurrentUserLeader() && roomMembers.length > 0;
+      const isFullTeam = roomMembers.length >= 6;
 
       const membersBadges = roomMembers.length
         ? roomMembers.map(m => {
@@ -280,28 +341,29 @@
           }).join(" ")
         : `<span style="font-size:13px;color:var(--muted)">'등록 완료'를 누르면 우리 모둠원 참여 현황이 여기에 표시됩니다.</span>`;
 
-      const roleOptions = [
-        `<option value="모둠장" ${s.role === "모둠장" ? "selected" : ""} ${leaderExists && s.role !== "모둠장" ? "disabled" : ""}>모둠장${leaderExists && s.role !== "모둠장" ? " (선정 완료·중복 불가)" : ""}</option>`,
-        `<option value="자료조사" ${s.role === "자료조사" ? "selected" : ""}>자료조사</option>`,
-        `<option value="포스터기획" ${s.role === "포스터기획" ? "selected" : ""}>포스터기획</option>`,
-        `<option value="발표담당" ${s.role === "발표담당" ? "selected" : ""}>발표담당</option>`
-      ].join("");
+      const roleOptions = STEP1_ROLES.map(r => {
+        const isTaken = takenRoles.has(r) || (r === "모둠장" && leaderTakenByOther);
+        const labelSuffix = r === "모둠장"
+          ? (isTaken ? " (모둠장 지정됨·중복 불가)" : " (1명 지정)")
+          : (isTaken ? " (선택됨·중복 불가)" : "");
+        return `<option value="${escapeAttr(r)}" ${selectedRole === r ? "selected" : ""} ${isTaken ? "disabled" : ""}>${escapeHtml(r)}${labelSuffix}</option>`;
+      }).join("");
 
       return `
         <h2 style="margin:0 0 6px;font-size:clamp(18px, 1.9vw, 22px)">1단계 · 참여 등록</h2>
-        <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted)">소속 학급과 모둠을 선택하고, 번호와 이름을 입력한 뒤 '등록 완료'를 눌러 주세요. 다음 단계 이동은 모둠장만 진행할 수 있습니다.</p>
+        <p style="margin:0 0 18px;font-size:13.5px;color:var(--muted)">모둠은 최대 6명까지 참여할 수 있으며, 모둠장은 1명만 지정됩니다. 역할은 중복 선택이 불가합니다.</p>
 
         <div class="grid-2" style="margin-bottom:14px">
           <div>
             <label class="lbl" for="sClass">소속 학급 선택</label>
-            <select id="sClass" onchange="previewMembersForSelection()">
-              ${CLASSES.map(c => `<option value="${c}" ${s.className === c ? "selected" : ""}>${c}</option>`).join("")}
+            <select id="sClass" onchange="onStep1ClassOrGroupChange()">
+              ${CLASSES.map(c => `<option value="${c}" ${draft.className === c ? "selected" : ""}>${c}</option>`).join("")}
             </select>
           </div>
           <div>
             <label class="lbl" for="sGroup">우리 모둠 선택</label>
-            <select id="sGroup" onchange="previewMembersForSelection()">
-              ${GROUPS.map(g => `<option value="${g}" ${s.groupName === g ? "selected" : ""}>${g}</option>`).join("")}
+            <select id="sGroup" onchange="onStep1ClassOrGroupChange()">
+              ${GROUPS.map(g => `<option value="${g}" ${draft.groupName === g ? "selected" : ""}>${g}</option>`).join("")}
             </select>
           </div>
         </div>
@@ -309,15 +371,15 @@
         <div class="grid-3" style="margin-bottom:16px">
           <div>
             <label class="lbl" for="sNo">번호</label>
-            <input type="text" id="sNo" value="${escapeAttr(s.studentNo)}" placeholder="예: 1번" />
+            <input type="text" id="sNo" value="${escapeAttr(draft.studentNo)}" placeholder="예: 1번" oninput="syncStep1DraftFromInputs()" />
           </div>
           <div>
             <label class="lbl" for="sName">이름</label>
-            <input type="text" id="sName" value="${escapeAttr(s.studentName)}" placeholder="예: 서여진" />
+            <input type="text" id="sName" value="${escapeAttr(draft.studentName)}" placeholder="예: 서여진" oninput="syncStep1DraftFromInputs()" />
           </div>
           <div>
             <label class="lbl" for="sRole">모둠 역할</label>
-            <select id="sRole">${roleOptions}</select>
+            <select id="sRole" onchange="onStep1RoleChange()">${roleOptions}</select>
           </div>
         </div>
 
@@ -327,7 +389,7 @@
 
         <div class="card-soft" style="margin-bottom:18px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-            <strong style="font-size:13px">현재 등록된 모둠원 (참여 여부 확인 · 총 ${roomMembers.length}명)</strong>
+            <strong style="font-size:13px">현재 등록된 모둠원 (참여 여부 확인 · ${roomMembers.length}/6명)</strong>
             <span style="font-size:12px;color:var(--muted)">${isCurrentUserLeader() ? "👑 모둠장 권한 확인됨" : "모둠원 참여 확인 중 (모둠장만 2단계 이동 가능)"}</span>
           </div>
           <div id="step1MemberList">${membersBadges}</div>
@@ -335,18 +397,30 @@
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div style="font-size:13px;color:var(--muted);font-weight:700">
-            📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계로' 버튼을 눌러 주세요.
+            📌 모둠원 참여를 모두 확인한 후, 모둠장이 '다음 단계로' 버튼을 눌러 주세요.${isFullTeam ? " (6명 참여 완료)" : ""}
           </div>
           <button type="button" class="btn btn-primary btn-lg" ${canNext ? "" : "disabled"} onclick="nextStepFromStep1()">다음 단계로 →</button>
         </div>
       `;
     }
 
-    async function previewMembersForSelection() {
-      const cls = document.getElementById("sClass")?.value;
-      const grp = document.getElementById("sGroup")?.value;
-      if (!cls || !grp) return;
-      const rk = makeRoomKey(cls, grp);
+    function onStep1RoleChange() {
+      const d = syncStep1DraftFromInputs();
+      const rawNoTrim = (d.studentNo || "").trim();
+      const normNo = rawNoTrim ? (rawNoTrim.endsWith("번") ? rawNoTrim : `${rawNoTrim}번`) : "";
+      const myLabel = (normNo && (d.studentName || "").trim()) ? `${normNo} ${(d.studentName || "").trim()}` : "";
+      const takenRoles = getTakenRolesInRoom(myLabel);
+      if (takenRoles.has(d.role)) {
+        alert(`'${d.role}' 역할은 이미 다른 모둠원이 선택했습니다. 다른 역할을 골라 주세요.`);
+        const avail = STEP1_ROLES.find(r => !takenRoles.has(r)) || "자료조사";
+        d.role = avail;
+        renderCurrentStep();
+      }
+    }
+
+    async function onStep1ClassOrGroupChange() {
+      const d = syncStep1DraftFromInputs();
+      const rk = makeRoomKey(d.className, d.groupName);
       try {
         const list = await sb.select("group_members", `room_key=eq.${encodeURIComponent(rk)}&order=student_no.asc`);
         roomMembers = list;
@@ -355,20 +429,21 @@
     }
 
     async function registerOnlyStep1() {
-      const className = document.getElementById("sClass").value;
-      const groupName = document.getElementById("sGroup").value;
-      const rawNo = document.getElementById("sNo").value.trim();
+      const d = syncStep1DraftFromInputs();
+      const className = d.className;
+      const groupName = d.groupName;
+      const rawNo = (d.studentNo || "").trim();
       if (!rawNo) {
         alert("번호를 입력해 주세요.");
-        document.getElementById("sNo").focus();
+        document.getElementById("sNo")?.focus();
         return;
       }
       const studentNo = rawNo.endsWith("번") ? rawNo : `${rawNo}번`;
-      const studentName = document.getElementById("sName").value.trim();
-      const role = document.getElementById("sRole").value;
+      const studentName = (d.studentName || "").trim();
+      const role = d.role;
       if (!studentName) {
         alert("이름을 입력해 주세요.");
-        document.getElementById("sName").focus();
+        document.getElementById("sName")?.focus();
         return;
       }
 
@@ -376,9 +451,16 @@
       try {
         const existingMembers = await sb.select("group_members", `room_key=eq.${encodeURIComponent(rk)}&order=student_no.asc`);
         const displayLabel = `${studentNo} ${studentName}`;
-        const alreadyLeader = existingMembers.some(m => (m.role || "").includes("모둠장") && `${m.student_no} ${m.student_name}` !== displayLabel);
-        if (role === "모둠장" && alreadyLeader) {
-          alert("이미 이 모둠에 모둠장이 등록되어 있습니다. 모둠장은 한 명만 지정할 수 있습니다.");
+        const isExistingMember = existingMembers.some(m => `${m.student_no} ${m.student_name}` === displayLabel);
+
+        if (!isExistingMember && existingMembers.length >= 6) {
+          alert("이 모둠은 최대 6명까지만 참여 등록할 수 있습니다.");
+          return;
+        }
+
+        const roleConflict = existingMembers.some(m => `${m.student_no} ${m.student_name}` !== displayLabel && m.role === role);
+        if (roleConflict) {
+          alert(`'${role}' 역할은 이미 다른 모둠원이 선택했습니다. 중복 선택할 수 없습니다.`);
           return;
         }
 
@@ -401,12 +483,13 @@
           last_seen: new Date().toISOString()
         }, "room_key,student_no,student_name");
 
+        step1Draft = { className, groupName, studentNo, studentName, role };
         saveStudentSession({
           className, groupName, studentNo, studentName, role,
           displayLabel,
           lastStep: 1
         });
-        showToast(`${displayLabel} 님 참여 등록이 완료되었습니다!`);
+        showToast(`${displayLabel} 님 (${role}) 참여 등록이 완료되었습니다!`);
         await refreshAllData();
         renderCurrentStep();
       } catch (e) {
