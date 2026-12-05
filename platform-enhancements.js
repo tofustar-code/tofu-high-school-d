@@ -43,6 +43,7 @@
         <div id="dubuJoinStatus" class="dubu-v2-muted" style="margin-top:6px"></div>
       </div>
       <p class="dubu-v2-muted">개인정보는 입력하지 말고, 관심 분야와 고민을 중심으로 질문해 주세요.</p>
+      <p class="dubu-v2-muted"><a href="https://sites.google.com/view/tofu1/%ED%99%88" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;text-decoration:underline;font-weight:700">씽커벨(Thinkerbell) 바로가기</a></p>
       <div id="dubuMentorReply" class="dubu-v2-card" style="min-height:92px;margin:10px 0;white-space:pre-wrap">안녕! 나는 서여진이야. 좋아하는 과목, 즐거웠던 활동, 궁금한 직업부터 이야기해 볼까?</div>
       <textarea id="dubuMentorQuestion" rows="3" placeholder="예: 그림 그리기와 생명과학을 좋아해. 어떤 진로를 탐색하면 좋을까?" style="width:100%;border:1px solid #cbd5e1;border-radius:12px;padding:10px"></textarea>
       <button id="dubuMentorAsk" class="dubu-v2-btn" style="width:100%;margin-top:8px">서여진에게 질문하기</button>
@@ -62,10 +63,16 @@
     try{
       let {data:{session}}=await c.auth.getSession();
       if(!session){const {data,error}=await c.auth.signInAnonymously();if(error)throw error;session=data.session;}
-      const {data,error}=await c.functions.invoke('join-class',{body:{class_name,join_code,student_alias}});
+      const {data,error}=await c.rpc('dubu_student_join_class',{
+        p_class_name:class_name,
+        p_join_code:join_code,
+        p_student_alias:student_alias
+      });
       if(error)throw error;
+      if(!data?.success || !data?.class_id) throw new Error('가입 결과를 확인하지 못했습니다.');
       localStorage.setItem('dubu_v2_class_id',data.class_id);
-      localStorage.setItem('dubu_v2_class_name',class_name);
+      localStorage.setItem('dubu_v2_class_name',data.class_name || class_name);
+      localStorage.setItem('dubu_v2_student_alias',data.student_alias || student_alias);
       status.textContent=class_name+' 학급 등록이 완료되었습니다. 이제 서여진에게 질문할 수 있어요.';
       $('#dubuJoinCode').value='';
       await saveStudentProgress();
@@ -105,15 +112,24 @@
 
   function collectLocalProgress(){
     const state=bridge().getState?.()||{};
-    const groups=Array.isArray(state.groups)?state.groups:[];
+    const raw=state.groups||{};
+    const allGroups=Array.isArray(raw)?raw:Object.values(raw);
+    const selectedClass=localStorage.getItem('dubu_v2_class_name')||'';
+    const groups=selectedClass
+      ? allGroups.filter(g=>(g.className||g.class_name||g.class||'')===selectedClass)
+      : allGroups;
     const students=new Set(), classes=new Set(), done=[];
     groups.forEach(g=>{
       const cls=g.className||g.class_name||g.class||'미분류';
       classes.add(cls);
       const members=Array.isArray(g.members)?g.members:[];
       members.forEach(m=>students.add(m.studentId||m.name||JSON.stringify(m)));
-      if(g.completed||g.status==='completed') done.push(g);
+      if(g.completed||g.status==='completed'||g.exhibited) done.push(g);
     });
+    const participants=Array.isArray(state.participants)?state.participants:[];
+    participants
+      .filter(p=>!selectedClass||(p.className||p.class_name)===selectedClass)
+      .forEach(p=>students.add(p.id||p.studentId||p.student_id||p.name||JSON.stringify(p)));
     return {groups:groups.length,classes:classes.size,participants:students.size,completed:done.length};
   }
 
